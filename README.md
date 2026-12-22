@@ -4,7 +4,7 @@ The scoring site for Clarivate Chef, Season 3. Terms are defined in [CONTEXT.md]
 
 | Page | Who | What |
 |---|---|---|
-| `/` | Viewers | Live scoreboard and the reveal |
+| `/` | Viewers | Live scoreboard, with colors only, and the reveal |
 | `/screen` | Projector | Same, but a course's scores stay hidden until its voting closes |
 | `/judge` | Judges | Voting, by scanning a judge card |
 | `/admin` | Admin | Teams, judges, running the show, reset |
@@ -32,11 +32,12 @@ A card's code disappears from the admin page once it is used, so print the cards
 1. Shuffle the cards and let each judge draw one.
 2. Open `/screen` on the projector.
 3. For each course: **Open voting**, wait for the votes, **Close voting**.
-4. Optionally **Freeze** before dessert, then **Reveal the winner**.
+4. Optionally **Freeze** before dessert, then reveal the top three: each click shows the next place, from third to the winner.
 
 ## What blind and anonymous mean here
 
-- Team names are not sent to judges or viewers before the reveal, not even hidden in the page.
+- Team names are not sent to judges or viewers before they are revealed, not even hidden in the page.
+- Viewers, who include the teams, never see which dish has which color. Judges do. Keep the color stickers and judges' phones out of the teams' sight, or they can work out their own color.
 - The app never shows anyone who cast which vote. The database does link votes to a card number, to allow one vote per dish, so whoever controls the Cloudflare account could look it up by card number, but not by person.
 - Anyone who keeps a photo of a judge card can sign in as that judge.
 - A judge's phone can't open the scoreboard, but nothing stops them looking at someone else's.

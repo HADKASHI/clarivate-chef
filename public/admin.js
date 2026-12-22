@@ -3,7 +3,8 @@ import { qrcode } from './qrcode.mjs';
 
 const COURSES = ['Appetizer', 'Main course', 'Dessert'];
 const $ = (id) => document.getElementById(id);
-let state;
+const PLACE = { 1: 'the winner', 2: 'second place', 3: 'third place' };
+let state, lifting;
 
 function login() {
   app.innerHTML = `<form class="login">${logo}<h1>Kitchen office</h1><label for="password">Admin password</label>
@@ -59,7 +60,7 @@ function build() {
   const link = (path, title, line) => `<div class="card"><h3>${title}</h3><p class="soft">${line}</p>${qr(location.origin + path)}<a class="link" href="${path || '/'}" target="_blank" rel="noopener">${location.host}${path}</a></div>`;
   app.innerHTML = `<div class="desk"><header><h1>Run the show</h1>${logo}</header>
     <div id="courses" class="grid"></div><div id="finale" class="grid"></div>
-    <section><h2>Teams and dishes</h2><p class="soft">Only you see team names until the reveal. Dish names are public, so leave out anything that hints at the cook. Changes save when you leave a field.</p>
+    <section><h2>Teams and dishes</h2><p class="soft">Viewers see only colors and scores. Judges also see dish names, so leave out anything that hints at the cook. Team names stay with you until the reveal. Changes save when you leave a field.</p>
       <div class="row" id="set-teams"><label for="team-count">How many teams?</label><input id="team-count" class="count" type="number" min="2" max="10" value="6"><button class="go" data-do="set-teams">Set teams</button></div><div id="teams" class="grid"></div></section>
     <section class="cards"><h2>Judges</h2><p class="soft">Each judge scans one card. Shuffle the printed cards and let judges draw one, so even you don't know who has which. A card's code disappears from here once it's used.</p>
       <div class="row" id="set-judges"><label for="judge-count">How many judges?</label><input id="judge-count" class="count" type="number" min="1" max="40" value="5"><button class="go" data-do="set-judges">Set judges</button></div>
@@ -87,8 +88,13 @@ function courseCards(s) {
 
 function finaleCards(s) {
   const ready = s.courses.every((c) => c.status === 'closed');
+  const next = s.places[s.revealed];
+  const text = !ready ? 'Available once all three courses are closed.'
+    : !s.revealed ? 'Shows the top three on every screen, one click at a time, ending with the winner.'
+    : next ? `Every screen is waiting for ${PLACE[next]}.`
+    : 'Every screen is showing the winner and the course awards.';
   return `<div class="card"><h3>Freeze the scores</h3><p class="soft">${s.frozen ? 'Viewers still see the scores from when you froze them. Votes keep counting.' : 'Stops the public scoreboard from updating, to keep the ending a surprise.'}</p><div class="row"><button class="plain" data-do="freeze" ${s.revealed ? 'disabled' : ''}>${s.frozen ? 'Unfreeze' : 'Freeze'}</button></div></div>
-    <div class="card ${s.revealed ? 'live' : ''}"><h3>The reveal</h3><p class="soft">${s.revealed ? 'Every screen is showing the winner and team names.' : ready ? 'Shows the winner and all team names on every screen.' : 'Available once all three courses are closed.'}</p><div class="row"><button class="${s.revealed ? 'plain' : 'go'}" data-do="reveal" ${ready ? '' : 'disabled'}>${s.revealed ? 'Undo the reveal' : 'Reveal the winner'}</button></div></div>`;
+    <div class="card ${s.revealed ? 'live' : ''}"><h3>The reveal</h3><p class="soft">${text}</p><div class="row">${next ? `<button class="go" data-do="reveal" ${ready && !lifting ? '' : 'disabled'}>Reveal ${PLACE[next]}</button>` : ''}${s.revealed ? '<button class="plain" data-do="undo-reveal">Undo</button>' : ''}</div></div>`;
 }
 
 function hints(t) {
@@ -175,8 +181,15 @@ app.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'reveal') {
-    if (state.revealed) return act(action, { on: false });
-    if (await ask('Reveal the winner?', 'Every phone and the big screen will show the winner and all team names.', 'Reveal')) act(action, { on: true });
+    if (!state.revealed && !(await ask(`Start with ${PLACE[state.places[0]]}?`, 'Every phone and the big screen will switch to the reveal. After this, each click reveals the next place right away.', 'Start the reveal'))) return;
+    // Hold the button while the dome lifts, so a double click can't give away the next place.
+    clearTimeout(lifting);
+    lifting = setTimeout(() => ((lifting = null), render()), 4000);
+    render();
+    return act(action, { step: state.revealed + 1 });
+  }
+  if (action === 'undo-reveal') {
+    if (await ask('Undo the reveal?', 'Every screen goes back to the scoreboard, and the reveal starts from the beginning.', 'Undo')) act('reveal', { step: 0 });
     return;
   }
   if (action === 'replace-card') {

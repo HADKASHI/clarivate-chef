@@ -13,7 +13,7 @@ One of the three fixed stages of the contest: appetizer, main course or dessert.
 _Avoid_: Round, category
 
 **Dish**:
-What one Team serves for one Course. It is the thing that gets scored.
+What one Team serves for one Course. It is the thing that gets scored. Its name is shown to Judges but not to Viewers.
 _Avoid_: Plate, entry
 
 **Label**:
@@ -21,7 +21,10 @@ The one color a Team carries across all three Courses, shown in place of its nam
 _Avoid_: Tag
 
 **Reveal**:
-The moment the Admin makes public which Team is behind each Label.
+The end of the contest, when the Admin makes the Podium public one place at a time, from third to first.
+
+**Podium**:
+The three best places by Team Total. Tied Teams share a place.
 
 **Dish Score**:
 The average of the Votes a Dish received. Never shown to Judges, and shown to Viewers only once the Dish has at least 3 Votes.

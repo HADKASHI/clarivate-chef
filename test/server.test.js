@@ -98,13 +98,17 @@ test('a whole contest', async () => {
 
   await run('close-course', { course: 0 });
   assert.equal((await vote(1, red.id, 0, 9)).status, 400, 'voting after the course closes');
-  assert.equal((await run('reveal', { on: true })).status, 400, 'reveal before the end');
+  assert.equal((await run('reveal', { step: 1 })).status, 400, 'reveal before the end');
   for (const course of [1, 2]) {
     await run('open-course', { course });
     await run('close-course', { course });
   }
-  await run('reveal', { on: true });
-  assert.equal((await look('public')).result.winners[0].name, 'Secret One');
+  await run('reveal', { step: 1 });
+  assert.equal((await run('reveal', { step: 1 })).status, 400, 'a double click reveals one place');
+  assert.doesNotMatch(JSON.stringify(await look('public')), /Secret One/);
+  await run('reveal', { step: 2 });
+  assert.equal((await look('public')).result.shown[1].teams[0].name, 'Secret One');
+  assert.equal((await run('reveal', { step: 3 })).status, 400);
 
   // Reset
   assert.equal((await run('clear-votes', { confirm: 'no' })).status, 400);

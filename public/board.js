@@ -48,8 +48,8 @@ const courseList = (s) =>
       const teams = [...s.teams].sort((a, b) => (b.dishes[c].score ?? 0) - (a.dishes[c].score ?? 0));
       const rows = teams.map((t) => {
         const d = t.dishes[c];
-        const votes = course.status === 'open' ? `, ${d.votes} of ${s.judges} votes` : '';
-        return `<div class="dish">${cloche(t.color)}<span>${esc(d.name || 'Surprise dish')}<br><small>${t.color}${votes}</small></span><span class="num">${fix(d.score)}</span></div>`;
+        const votes = course.status === 'open' ? `<br><small>${d.votes} of ${s.judges} votes</small>` : '';
+        return `<div class="dish">${cloche(t.color)}<span>${t.color}${votes}</span><span class="num">${fix(d.score)}</span></div>`;
       });
       return `<section><h2>${course.name}<small>${LABEL[course.status]}</small></h2>${rows.join('')}</section>`;
     })
@@ -66,6 +66,10 @@ function scoreboard(s) {
   cols.classList.toggle('many', s.teams.length > 6);
   const before = new Map([...cols.children].map((el) => [el.dataset.team, el.offsetLeft]));
   for (const el of [...cols.children]) if (!s.teams.some((t) => t.id == el.dataset.team)) el.remove();
+  // Heights show the distance to the leader. Three points or more fills the whole stage; closer races look closer.
+  const totals = s.teams.map((t) => t.total);
+  const lead = Math.max(...totals);
+  const range = Math.max(lead - Math.min(...totals), 3);
   s.teams.forEach((t, rank) => {
     let el = cols.querySelector(`[data-team="${t.id}"]`);
     if (!el) {
@@ -75,7 +79,7 @@ function scoreboard(s) {
       cols.append(el);
     }
     el.innerHTML = `${cloche(t.color)}<div class="ped"><span class="num">${t.total ? fix(t.total) : '–'}</span><b>${t.color}</b></div>`;
-    el.style.setProperty('--share', t.total / 30);
+    el.style.setProperty('--share', lead ? 1 - (lead - t.total) / range : 0);
     el.style.order = rank;
   });
   if (!still) {
@@ -87,23 +91,31 @@ function scoreboard(s) {
   if (!big) document.getElementById('courses').innerHTML = courseList(s);
 }
 
+const PLACE = { 1: 'the winner', 2: 'second place', 3: 'third place' };
+const names = (teams) => teams.map((t) => esc(t.name)).join(' and ');
+
 let shownResult, lifting;
 function reveal(r) {
   const key = JSON.stringify(r);
   if (key === shownResult) return;
   shownResult = key;
   clearTimeout(lifting);
-  app.innerHTML = `<section class="win">${logo}<h1>Who is under the cloche?</h1><div class="lift wait"><svg viewBox="0 0 120 91" aria-hidden="true"><g transform="translate(0 17)">${plate}</g></svg><div class="prize" aria-live="polite"></div><svg viewBox="0 0 120 91" aria-hidden="true"><g class="dome"><g transform="translate(0 17)">${dome('#b9b2b4')}</g></g></svg></div><div class="after"></div></section>`;
+  const now = r.shown.at(-1);
+  const earlier = r.shown.slice(0, -1).reverse();
+  app.innerHTML = `<section class="win">${logo}<h1>And ${PLACE[now.place]} is</h1><div class="lift wait"><svg viewBox="0 0 120 91" aria-hidden="true"><g transform="translate(0 17)">${plate}</g></svg><div class="prize" aria-live="polite"></div><svg viewBox="0 0 120 91" aria-hidden="true"><g class="dome"><g transform="translate(0 17)">${dome('#b9b2b4')}</g></g></svg></div>
+    <div class="podium">${earlier.map((p) => `<div>${cloche(p.teams[0].color)}<span><small>${p.place === 2 ? 'Second' : 'Third'} place, ${fix(p.total)}</small><br>${names(p.teams)}</span></div>`).join('')}</div><div class="after"></div></section>`;
   lifting = setTimeout(() => {
-    const names = r.winners.map((w) => esc(w.name)).join(' and ');
     const page = app.querySelector('.win');
-    page.querySelector('h1').textContent = r.winners.length > 1 ? 'Season 3 is a tie' : 'Season 3 has a champion';
+    if (now.place === 1) page.querySelector('h1').textContent = now.teams.length > 1 ? 'Season 3 is a tie' : 'Season 3 has a champion';
     page.querySelector('.lift').classList.remove('wait');
-    page.querySelector('.shell').setAttribute('fill', PAINT[r.winners[0].color][0]);
-    page.querySelector('.prize').innerHTML = `${names}<span>${r.winners.map((w) => w.color).join(' and ')}, ${fix(r.winners[0].total)} out of 30</span>`;
-    page.querySelector('.after').innerHTML =
-      `<div class="awards">${r.awards.filter((a) => a.teams.length).map((a) => `<div><p>Best ${a.course.toLowerCase()}, ${fix(a.score)}</p><h3>${a.teams.map((t) => esc(t.name)).join(' and ')}</h3></div>`).join('')}</div>
-      <ol class="final">${r.standings.map((t) => `<li>${cloche(t.color)}<span>${esc(t.name)}<br><small>${t.color}: ${t.scores.map(fix).join(' + ')}</small></span><span class="num">${fix(t.total)}</span></li>`).join('')}</ol>`;
+    page.querySelector('.shell').setAttribute('fill', PAINT[now.teams[0].color][0]);
+    // Long names, or several tied ones, shrink to stay clear of the dome.
+    const letters = now.teams.map((t) => t.name).join(' and ').length;
+    page.querySelector('.prize').style.setProperty('--fit', letters > 45 ? 0.5 : letters > 22 ? 0.7 : 1);
+    page.querySelector('.prize').innerHTML = `<b>${names(now.teams)}</b><span>${now.teams.map((t) => t.color).join(' and ')}, ${fix(now.total)} out of 30</span>`;
+    page.querySelector('.after').innerHTML = r.awards
+      ? `<div class="awards">${r.awards.filter((a) => a.teams.length).map((a) => `<div><p>Best ${a.course.toLowerCase()}, ${fix(a.score)}</p><h3>${names(a.teams)}</h3><p>${a.teams.map((t) => esc(t.dish)).filter(Boolean).join(' and ')}</p></div>`).join('')}</div>`
+      : '';
     page.classList.add('open');
   }, 3000);
 }

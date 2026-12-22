@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { COLORS, COURSES, adminView, freeze, judgeView, publicView } from './contest.js';
+import { COLORS, COURSES, adminView, freeze, judgeView, podium, publicView } from './contest.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const MIN_TEAMS = 2;
@@ -75,7 +75,7 @@ export class Contest extends DurableObject {
       votes: this.rows('SELECT * FROM votes').map((v) => ({ ...v, hidden: !!v.hidden })),
       status: this.meta('status', ['pending', 'pending', 'pending']),
       frozen: this.meta('frozen', null),
-      revealed: this.meta('revealed', false),
+      revealed: Number(this.meta('revealed', 0)),
     });
   }
 
@@ -194,14 +194,16 @@ export class Contest extends DurableObject {
       this.setMeta('status', status);
     },
     freeze: ({ on }) => this.setMeta('frozen', on ? freeze(this.state()) : null),
-    reveal: ({ on }) => {
-      if (on) {
-        const { status, votes, teams } = this.state();
+    // One place per click. The step is sent along so a double click cannot reveal two places.
+    reveal: ({ step }) => {
+      if (step !== 0) {
+        const { status, votes, teams, revealed } = this.state();
         if (!status.every((s) => s === 'closed')) refuse('Close all three courses first.');
         if (!votes.length) refuse('There are no votes yet.');
         if (teams.some((t) => !t.name)) refuse('Give every team a name first.');
+        if (step !== revealed + 1 || step > podium(this.state()).length) refuse('That place is already revealed.');
       }
-      this.setMeta('revealed', !!on);
+      this.setMeta('revealed', step);
     },
     'clear-votes': ({ confirm }) => {
       if (confirm !== 'CLEAR') refuse('Type CLEAR to confirm.');

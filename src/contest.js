@@ -6,7 +6,7 @@
 //   votes:  [{ judge, team, course, score, hidden }],
 //   status: ['pending' | 'open' | 'closed', x3],
 //   frozen: null | { scores: { 'team:course': number | null }, status: [...] },
-//   revealed: boolean,
+//   revealed: 0 | 1 | 2 | 3, how many places of the podium have been revealed, last place first
 // }
 
 export const COURSES = ['Appetizer', 'Main course', 'Dessert'];
@@ -44,12 +44,11 @@ const courseProgress = (state) =>
     expected: state.teams.length * state.judges.length,
   }));
 
-/** For Viewers. Never contains a Team name before the Reveal. `big` also hides scores of an open Course. */
+/** For Viewers. Never contains a Dish name, or a Team name that has not been revealed. `big` also hides scores of an open Course. */
 export function publicView(state, { big = false } = {}) {
   const shown = state.frozen ?? freeze(state);
   const teams = state.teams.map((t) => {
-    const dishes = t.dishes.map((name, c) => ({
-      name,
+    const dishes = t.dishes.map((_, c) => ({
       votes: votesFor(state, t.id, c).length,
       score: big && shown.status[c] !== 'closed' ? null : (shown.scores[`${t.id}:${c}`] ?? null),
     }));
@@ -61,7 +60,7 @@ export function publicView(state, { big = false } = {}) {
     judges: state.judges.length,
     frozen: !!state.frozen,
     teams,
-    result: state.revealed ? result(state) : null,
+    result: reveal(state),
   };
 }
 
@@ -77,7 +76,25 @@ export function result(state) {
     const teams = best ? standings.filter((t) => t.scores[c] === best) : [];
     return { course, score: best || null, teams: teams.map((t) => ({ name: t.name, color: t.color, dish: t.dishes[c] })) };
   });
-  return { winners: standings.filter((t) => compare(t, standings[0]) === 0), standings, awards };
+  // Tied teams share a place, and the next place is skipped: 1, 1, 3.
+  for (const t of standings) t.place = 1 + standings.findIndex((x) => compare(x, t) === 0);
+  return { standings, awards };
+}
+
+/** The top three places in the order they are revealed: third, second, first. Each holds one team, or more if tied. */
+export function podium(state) {
+  const { standings } = result(state);
+  return [3, 2, 1].map((place) => ({ place, teams: standings.filter((t) => t.place === place) })).filter((p) => p.teams.length);
+}
+
+const isComplete = (state) => state.revealed > 0 && state.revealed >= podium(state).length;
+
+function reveal(state) {
+  if (!state.revealed) return null;
+  const shown = podium(state)
+    .slice(0, state.revealed)
+    .map(({ place, teams }) => ({ place, total: teams[0].total, teams: teams.map((t) => ({ name: t.name, color: t.color })) }));
+  return { shown, awards: isComplete(state) ? result(state).awards : null };
 }
 
 /** For one Judge: only their own Votes. No Dish Scores, no Team names before the Reveal. */
@@ -94,7 +111,7 @@ export function judgeView(state, judgeId) {
             const vote = state.votes.find((v) => v.judge === judgeId && v.team === t.id && v.course === course);
             return { team: t.id, color: t.color, name: t.dishes[course], voted: !!vote, score: vote && !vote.hidden ? vote.score : null };
           }),
-    winners: state.revealed ? result(state).winners.map((t) => ({ name: t.name, color: t.color })) : null,
+    winners: isComplete(state) ? podium(state).at(-1).teams.map((t) => ({ name: t.name, color: t.color })) : null,
   };
 }
 
@@ -110,5 +127,6 @@ export function adminView(state) {
     colors: COLORS,
     frozen: !!state.frozen,
     revealed: state.revealed,
+    places: state.teams.length ? podium(state).map((p) => p.place) : [],
   };
 }

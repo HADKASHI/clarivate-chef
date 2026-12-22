@@ -41,7 +41,7 @@ button{border:0;background:none;cursor:pointer;min-height:44px}
 .ped .num{display:block;font-size:clamp(22px,4vw,50px);line-height:1}
 .ped b{display:block;font-size:clamp(13px,1.5vw,18px);font-weight:600;margin-top:4px}
 .hint{position:absolute;inset:38% 16px auto;text-align:center;font-size:18px;color:var(--soft)}
-@media(max-width:700px){.many .ped .num{font-size:16px}.many .ped b{writing-mode:vertical-rl;margin:8px auto}}
+@media(max-width:700px){.cols{--floor:226px}.many .ped .num{font-size:16px}.many .ped b{writing-mode:vertical-rl;margin:8px auto}}
 .courses{max-width:1240px;margin:auto;padding:38px max(5vw,16px) 60px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:36px 44px}
 .courses h2{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .courses h2 small{font:600 14px Figtree,sans-serif;color:#ffb27c}
@@ -50,9 +50,14 @@ button{border:0;background:none;cursor:pointer;min-height:44px}
 /* big screen: one view, no scrolling */
 .big #app{height:100vh;display:flex;flex-direction:column}
 .big .stage{flex:1;height:auto}
-.big h1{font-size:clamp(34px,4.6vw,80px)}.big .top p{font-size:clamp(18px,1.7vw,28px)}
-.big .ped .num{font-size:clamp(26px,4.4vw,84px)}.big .ped b{font-size:clamp(14px,1.8vw,32px)}.big .cols{--floor:calc(100px + 14vw);max-width:1700px}
-.big .col,.big .col svg{max-width:none}.big .col svg{width:min(100%,9vw)}.big .col{max-width:16vw}
+.big{--u:min(1vw,1.7vh)}
+.big .top{padding-top:2vh;flex-wrap:nowrap}.big .top>div:first-child{flex:1}.big .top .logo{width:min(17vw,30vh)}
+.big .top h1{font-size:clamp(28px,calc(var(--u)*4.6),84px)}.big .top p{font-size:clamp(16px,calc(var(--u)*1.8),30px)}
+.big .stage>.fire{height:min(90px,14vh)}
+.big .ped .num{font-size:calc(var(--u)*4.4)}.big .ped b{font-size:max(13px,calc(var(--u)*1.9))}
+.big .cols{--floor:calc(min(90px,14vh) + var(--u)*14.5 + 12px);max-width:1700px}
+.big .col{max-width:16vw}.big .col svg{width:min(100%,calc(var(--u)*9));max-width:none}
+@media(max-width:760px){.big .top{flex-wrap:wrap}.big .top>div:first-child{flex:1 0 100%}}
 .join{display:flex;align-items:center;gap:14px;font-size:18px;max-width:270px}
 .join svg,.qr svg{display:block;background:#fff;border-radius:8px}.join svg{width:104px;height:104px;flex:none}
 
@@ -65,16 +70,20 @@ button{border:0;background:none;cursor:pointer;min-height:44px}
 .lift.wait .dome{animation:rattle .28s infinite}
 @keyframes rattle{25%{transform:rotate(-1.2deg)}75%{transform:rotate(1.2deg) translateY(-1px)}}
 .open .lift .dome{transform:translate(2%,-36%) rotate(11deg)}
-.prize{position:absolute;inset:auto 6% 21%;font:400 clamp(26px,6vw,42px)/1.05 Marcellus,serif;opacity:0;transition:opacity .5s .5s;overflow-wrap:anywhere}
+.prize{position:absolute;inset:auto 0 21%;font:400 clamp(26px,6vw,42px)/1.05 Marcellus,serif;opacity:0;transition:opacity .5s .5s;overflow-wrap:anywhere}
 .open .prize{opacity:1}
+.prize b{display:block;font-weight:400;font-size:calc(1em*var(--fit,1))}
 .prize span{display:block;font:600 18px/1.3 Figtree,sans-serif;margin-top:6px;color:#ffd9b0}
 .after{opacity:0;transition:opacity .8s 1.2s}.open .after{opacity:1}
 .awards{display:flex;flex-wrap:wrap;gap:16px 44px;justify-content:center;margin:22px 0 34px}
 .awards p{color:#ffd9b0}.awards h3{font-size:24px}
-.final{max-width:620px;margin:auto;text-align:left;list-style:none;padding:0}
-.final li{display:grid;grid-template-columns:40px 1fr auto;gap:14px;align-items:center;padding:10px 0;border-top:1px solid #a14a34;overflow-wrap:anywhere}
-.final .num{font-size:28px}.final small{color:#ffd9b0;font-size:14px}
-.big .final{display:none}
+.podium{display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:center;margin-top:20px;min-height:58px}
+.podium div{display:flex;align-items:center;gap:12px;text-align:left;font:400 24px/1.2 Marcellus,serif;overflow-wrap:anywhere}
+.podium svg{width:52px;flex:none}.podium small{font:600 15px Figtree,sans-serif;color:#ffd9b0}
+.big .win{padding:2vh 16px;height:100vh;min-height:0}.big .win .logo{width:15vh;margin-bottom:1vh}.big .win h1{font-size:6.5vh}
+.big .lift{width:min(90vw,54vh);margin-top:9vh}.big .prize{font-size:5vh}.big .prize span{font-size:2.5vh}
+.big .podium{margin-top:1.5vh;min-height:8vh;font-size:3.4vh}.big .podium div{font-size:3.4vh}.big .podium svg{width:9vh}.big .podium small,.big .awards p{font-size:2.1vh}
+.big .awards{margin:1.5vh auto 0;flex-wrap:nowrap;max-width:1500px}.big .awards div{flex:1}.big .awards h3{font-size:3vh}
 
 /* judge */
 .judge{max-width:540px;margin:auto;padding:18px 16px 40px;text-align:center}
