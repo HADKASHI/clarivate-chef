@@ -53,11 +53,10 @@ test('a whole contest', async () => {
   assert.equal((await run('set-judges', { count: 4 })).status, 400, 'the number of judges is final');
   let desk = await look('admin', admin);
   const [red, blue] = desk.teams;
-  assert.equal((await run('open-course', { course: 0 })).status, 400, 'voting needs every color picked');
-  assert.equal((await look('public')).teams.length, 0);
+  assert.deepEqual(desk.teams.map((t) => t.color).sort(), ['Blue', 'Red'], 'every team gets its own color');
   await run('save-team', { id: red.id, name: 'Secret One', color: 'Red', dishes: ['a', 'b', 'c'] });
   await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['d', 'e', 'f'] });
-  assert.equal((await run('save-team', { id: blue.id, name: 'Secret Two', color: '', dishes: ['d', 'e', 'f'] })).status, 400, 'a picked color cannot be emptied');
+  assert.equal((await run('save-team', { id: blue.id, name: 'Secret Two', color: '', dishes: ['d', 'e', 'f'] })).status, 400, 'a color cannot be emptied');
   const colors = async () => (await look('admin', admin)).teams.map((t) => t.color);
   await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Red', dishes: ['d', 'e', 'f'] });
   assert.deepEqual(await colors(), ['Blue', 'Red'], 'picking a taken color swaps');

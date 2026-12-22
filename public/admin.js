@@ -94,7 +94,6 @@ function finaleCards(s) {
 function hints(t) {
   const words = t.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && w !== 'the' && w !== 'and');
   if (t.dishes.some((d) => words.some((w) => d.toLowerCase().includes(w)))) return 'A dish name contains part of the team name, which could give it away.';
-  if (!t.color) return 'Needs a color before voting can open.';
   return t.name ? '' : 'Needs a team name before the reveal.';
 }
 const teamCard = (t, i, s) => {
@@ -102,9 +101,9 @@ const teamCard = (t, i, s) => {
   const option = (c) => {
     const holder = s.teams.findIndex((x) => x.color === c && x !== t);
     if (holder < 0) return `<option value="${c}" ${c === t.color ? 'selected' : ''}>${c}</option>`;
-    return t.color ? `<option value="${c}">${c} (swap with team ${holder + 1})</option>` : '';
+    return `<option value="${c}">${c} (swap with team ${holder + 1})</option>`;
   };
-  return `<form class="card team" data-id="${t.id}"><h3>Team ${i + 1}</h3><div class="who">${cloche(t.color)}<select name="color" aria-label="Color for team ${i + 1}">${t.color ? '' : '<option value="">Pick a color</option>'}${s.colors.map(option).join('')}</select></div>
+  return `<form class="card team" data-id="${t.id}"><h3>Team ${i + 1}</h3><div class="who">${cloche(t.color)}<select name="color" aria-label="Color for team ${i + 1}">${s.colors.map(option).join('')}</select></div>
     ${field('name', 'Team name (secret)', t.name, 40)}${COURSES.map((c, n) => field(`d${n}`, c, t.dishes[n], 60)).join('')}
     ${hints(t) ? `<p class="warn">${hints(t)}</p>` : ''}</form>`;
 };
@@ -160,7 +159,7 @@ app.addEventListener('click', async (e) => {
     const field = $(`${what}-count`);
     if (!field.reportValidity()) return;
     const count = Number(field.value);
-    const line = `You can't change this number later, unless you start over.${what === 'team' ? ' You pick colors and fill in names and dishes next.' : ''}`;
+    const line = `You can't change this number later, unless you start over.${what === 'team' ? ' Each team gets a random color, and you fill in names and dishes next.' : ''}`;
     if (await ask(`Set ${count} ${what}${count === 1 ? '' : 's'}?`, line, `Set ${what}s`)) act(action, { count });
     return;
   }

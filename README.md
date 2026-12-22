@@ -21,7 +21,7 @@ Every later push to `main` goes live automatically. Don't push during the event.
 
 ## Before the event
 
-1. In `/admin`, set the number of teams, then pick each team's color and fill in its name and dishes. Set the number of judges and print their cards. Both numbers are final: only **Start over** lets you set them again.
+1. In `/admin`, set the number of teams, then fill in each team's name and dishes. Colors are assigned at random, and you can change them. Set the number of judges and print their cards. Both numbers are final: only **Start over** lets you set them again.
 2. Rehearse with the real cards and phones. Use a private window to try being a judge on the admin's computer.
 3. Press **Clear votes**. Teams, dishes and cards stay.
 

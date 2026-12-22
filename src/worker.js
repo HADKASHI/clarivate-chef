@@ -46,6 +46,13 @@ export class Contest extends DurableObject {
         this.sql.exec('DROP TABLE teams');
       });
     }
+    // An earlier release let teams wait for a color. Give any that still do a random free one.
+    const waiting = this.rows('SELECT id FROM lineup WHERE color IS NULL');
+    if (waiting.length) {
+      const used = this.rows('SELECT color FROM lineup').map((t) => t.color);
+      const free = shuffled(COLORS.filter((c) => !used.includes(c)));
+      waiting.forEach(({ id }, i) => this.sql.exec('UPDATE lineup SET color = ? WHERE id = ?', free[i], id));
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
@@ -143,23 +150,22 @@ export class Contest extends DurableObject {
     'set-teams': ({ count }) => {
       if (this.state().teams.length) refuse('The number of teams is already set.');
       if (!Number.isInteger(count) || count < MIN_TEAMS || count > COLORS.length) refuse(`Choose ${MIN_TEAMS} to ${COLORS.length} teams.`);
-      for (let i = 0; i < count; i++) this.sql.exec('INSERT INTO lineup (name, color, dishes) VALUES (?, NULL, ?)', '', JSON.stringify(['', '', '']));
+      // Random, but from the front of the list, where the easiest colors to tell apart are.
+      for (const color of shuffled(COLORS.slice(0, count))) this.sql.exec('INSERT INTO lineup (name, color, dishes) VALUES (?, ?, ?)', '', color, JSON.stringify(['', '', '']));
     },
     'save-team': ({ id, name, color, dishes }) => {
       const { teams } = this.state();
       const team = teams.find((t) => t.id === id) ?? refuse('That team no longer exists.');
-      const wanted = color || null;
-      if (wanted ? !COLORS.includes(wanted) : team.color) refuse('Pick a color from the list.');
+      if (!COLORS.includes(color)) refuse('Pick a color from the list.');
       if (!Array.isArray(dishes) || dishes.length !== COURSES.length) refuse('Each team has three dishes.');
-      const holder = wanted && teams.find((t) => t.color === wanted && t.id !== id);
+      const holder = teams.find((t) => t.color === color && t.id !== id);
       if (holder) {
-        if (!team.color) refuse(`Another team is already ${wanted}.`);
         // Swap. Colors are unique, so let go of this team's color first.
         this.sql.exec('UPDATE lineup SET color = NULL WHERE id = ?', id);
         this.sql.exec('UPDATE lineup SET color = ? WHERE id = ?', team.color, holder.id);
       }
       const clean = JSON.stringify(dishes.map((d) => text(d, 60)));
-      this.sql.exec('UPDATE lineup SET name = ?, color = ?, dishes = ? WHERE id = ?', text(name, 40), wanted, clean, id);
+      this.sql.exec('UPDATE lineup SET name = ?, color = ?, dishes = ? WHERE id = ?', text(name, 40), color, clean, id);
     },
     'set-judges': ({ count }) => {
       if (this.state().judges.length) refuse('The number of judges is already set.');
@@ -177,7 +183,6 @@ export class Contest extends DurableObject {
       if (!Number.isInteger(course) || !COURSES[course]) refuse('Unknown course.');
       if (revealed) refuse('The winner has been revealed. Undo the reveal first.');
       if (!teams.length || !judges.length) refuse('Set the number of teams and judges first.');
-      if (teams.some((t) => !t.color)) refuse('Pick a color for every team first.');
       if (status.includes('open')) refuse('Close the course that is open first.');
       status[course] = 'open';
       this.setMeta('status', status);
@@ -264,6 +269,15 @@ export class Contest extends DurableObject {
 
 // ---- helpers ----
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
+
+function shuffled(list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 function newCode() {
   let code = '';
