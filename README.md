@@ -1,1 +1,52 @@
-# clarivate-chef
+# Clarivate Chef
+
+The scoring site for Clarivate Chef, Season 3. Terms are defined in [CONTEXT.md](CONTEXT.md).
+
+| Page | Who | What |
+|---|---|---|
+| `/` | Viewers | Live scoreboard and the reveal |
+| `/screen` | Projector | Same, but a course's scores stay hidden until its voting closes |
+| `/judge` | Judges | Voting, by scanning a judge card |
+| `/admin` | Admin | Teams, judges, running the show, reset |
+
+## Put it online (once, about 10 minutes)
+
+1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com).
+2. Go to **Workers & Pages**, choose **Create application**, then connect **GitHub** and pick this repository.
+3. Keep the name `clarivate-chef` (it must match `wrangler.jsonc`), leave the build command empty, keep the deploy command `npx wrangler deploy`, and deploy.
+4. Open the new Worker, go to **Settings > Variables and Secrets**, and add a **Secret** named `ADMIN_PASSWORD` with at least 12 characters. Save and deploy. Add it here, not under the build settings.
+5. Open the address Cloudflare shows you, followed by `/admin`, and sign in.
+
+Every later push to `main` goes live automatically. Don't push during the event.
+
+## Before the event
+
+1. In `/admin`, add the teams, dishes and judges, then print the judge cards.
+2. Rehearse with the real cards and phones. Use a private window to try being a judge on the admin's computer.
+3. Press **Clear votes**. Teams, dishes and cards stay.
+
+A card's code disappears from the admin page once it is used, so print the cards before rehearsing and keep the paper.
+
+## During the event
+
+1. Shuffle the cards and let each judge draw one.
+2. Open `/screen` on the projector.
+3. For each course: **Open voting**, wait for the votes, **Close voting**.
+4. Optionally **Freeze** before dessert, then **Reveal the winner**.
+
+## What blind and anonymous mean here
+
+- Team names are not sent to judges or viewers before the reveal, not even hidden in the page.
+- The app never shows anyone who cast which vote. The database does link votes to a card number, to allow one vote per dish, so whoever controls the Cloudflare account could look it up by card number, but not by person.
+- Anyone who keeps a photo of a judge card can sign in as that judge.
+- A judge's phone can't open the scoreboard, but nothing stops them looking at someone else's.
+
+## Working on it
+
+```bash
+npm install
+echo 'ADMIN_PASSWORD="local-testing-only"' > .dev.vars
+npm run dev
+```
+
+`npm test` runs the rules and a full contest against a local copy. The contest rules are in `src/contest.js`.

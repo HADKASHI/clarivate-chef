@@ -1,0 +1,127 @@
+// Runs the real Worker locally (wrangler dev) and plays a small contest through it.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+
+const PORT = 8799;
+const BASE = `http://localhost:${PORT}`;
+const PASSWORD = 'a-long-test-password';
+const data = mkdtempSync(join(tmpdir(), 'chef-'));
+let server;
+
+before(async () => {
+  server = spawn('npx', ['wrangler', 'dev', '--port', PORT, '--persist-to', data, '--var', `ADMIN_PASSWORD:${PASSWORD}`], {
+    detached: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(BASE).then((r) => r.ok, () => false)) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error('wrangler dev did not start');
+});
+after(() => {
+  process.kill(-server.pid);
+  rmSync(data, { recursive: true, force: true });
+});
+
+async function post(path, body = {}, cookie = '') {
+  const r = await fetch(`${BASE}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) });
+  return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0] };
+}
+/** Connects, and resolves with the first message or the close code. */
+const look = (view, cookie = '') =>
+  new Promise((resolve) => {
+    const ws = new WebSocket(`ws://localhost:${PORT}/ws?view=${view}`, { headers: { Cookie: cookie } });
+    ws.onmessage = (e) => (resolve(JSON.parse(e.data)), ws.close());
+    ws.onclose = (e) => resolve(e.code);
+  });
+
+test('a whole contest', async () => {
+  assert.equal((await post('admin/add-team')).status, 401);
+  assert.equal((await post('admin/login', { password: 'nope' })).status, 401);
+  assert.equal(await look('admin'), 4001);
+  const { cookie: admin } = await post('admin/login', { password: PASSWORD });
+  const run = (action, body) => post(`admin/${action}`, body, admin);
+
+  await run('add-team');
+  await run('add-team');
+  await run('add-judges', { count: 3 });
+  let desk = await look('admin', admin);
+  const [red, blue] = desk.teams;
+  await run('save-team', { id: red.id, name: 'Secret One', color: 'Red', dishes: ['a', 'b', 'c'] });
+  await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['d', 'e', 'f'] });
+  assert.equal((await run('save-team', { id: blue.id, name: 'x', color: 'Red', dishes: ['', '', ''] })).status, 400);
+
+  // Judges
+  assert.equal((await post('judge/login', { code: 'WRONG' })).status, 401);
+  const judges = [];
+  for (const j of desk.judges) judges.push((await post('judge/login', { code: `${j.code.slice(0, 4)}-${j.code.slice(4).toLowerCase()}` })).cookie);
+  const vote = (j, team, course, score) => post('judge/vote', { team, course, score }, judges[j]);
+  assert.equal((await vote(0, red.id, 0, 8)).status, 400, 'voting before the course opens');
+  assert.equal((await post('judge/vote', { team: red.id, course: 0, score: 8 })).status, 401);
+  assert.equal(await look('public', judges[0]), 4003, 'judges cannot open the scoreboard');
+  const home = await fetch(BASE, { headers: { Cookie: judges[0] }, redirect: 'manual' });
+  assert.equal(home.headers.get('location'), '/judge');
+
+  await run('open-course', { course: 0 });
+  assert.equal((await run('open-course', { course: 1 })).status, 400, 'one course at a time');
+  for (const bad of [0, 11, 7.5, '8', null]) assert.equal((await vote(0, red.id, 0, bad)).status, 400);
+  await vote(0, red.id, 0, 2);
+  await vote(0, red.id, 0, 8); // changed their mind: still one vote
+  await vote(1, red.id, 0, 8);
+  let seen = await look('public');
+  assert.equal(seen.courses[0].votes, 2);
+  assert.equal(seen.teams[0].dishes[0].score, null);
+  await vote(2, red.id, 0, 8);
+  seen = await look('public');
+  assert.equal(seen.teams[0].total, 8);
+  assert.doesNotMatch(JSON.stringify(seen), /Secret/);
+  assert.equal((await look('big')).teams[0].total, 0);
+
+  // A lost card
+  await run('replace-card', { id: desk.judges[0].id });
+  assert.equal(await look('judge', judges[0]), 4001);
+  desk = await look('admin', admin);
+  const fresh = (await post('judge/login', { code: desk.judges[0].code })).cookie;
+  assert.deepEqual((await look('judge', fresh)).dishes.map((d) => [d.voted, d.score]), [[true, null], [false, null]]);
+
+  await run('close-course', { course: 0 });
+  assert.equal((await vote(1, red.id, 0, 9)).status, 400, 'voting after the course closes');
+  assert.equal((await run('reveal', { on: true })).status, 400, 'reveal before the end');
+  for (const course of [1, 2]) {
+    await run('open-course', { course });
+    await run('close-course', { course });
+  }
+  await run('reveal', { on: true });
+  assert.equal((await look('public')).result.winners[0].name, 'Secret One');
+
+  // Reset
+  assert.equal((await run('clear-votes', { confirm: 'no' })).status, 400);
+  await run('clear-votes', { confirm: 'CLEAR' });
+  seen = await look('public');
+  assert.deepEqual([seen.result, seen.courses[0].votes, seen.courses[0].status, seen.teams.length], [null, 0, 'pending', 2]);
+  assert.equal((await look('judge', fresh)).n, 1, 'judge cards survive clearing votes');
+  await run('start-over', { confirm: 'START OVER' });
+  assert.equal(await look('judge', fresh), 4001);
+  assert.equal((await look('public')).teams.length, 0);
+});
+
+test('other sites cannot send requests here', async () => {
+  const r = await fetch(`${BASE}/api/admin/login`, { method: 'POST', headers: { Origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(r.status, 403);
+});
+
+test('200 viewers all get a live update', async () => {
+  const { cookie: admin } = await post('admin/login', { password: PASSWORD });
+  let got = 0;
+  const all = Array.from({ length: 200 }, () => new WebSocket(`ws://localhost:${PORT}/ws?view=public`));
+  await Promise.all(all.map((ws) => new Promise((r) => (ws.onmessage = r))));
+  const updated = Promise.all(all.map((ws) => new Promise((r) => (ws.onmessage = () => r(got++)))));
+  await post('admin/add-team', {}, admin);
+  await updated;
+  assert.equal(got, 200);
+  all.forEach((ws) => ws.close());
+});

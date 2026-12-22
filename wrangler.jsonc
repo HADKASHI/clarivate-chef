@@ -1,0 +1,14 @@
+{
+  "name": "clarivate-chef",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // "/" goes through the Worker so a signed-in Judge is sent away from the scoreboard.
+    "run_worker_first": ["/", "/index", "/index.html", "/screen", "/screen.html", "/api/*", "/ws"]
+  },
+  "durable_objects": { "bindings": [{ "name": "CONTEST", "class_name": "Contest" }] },
+  // The SQLite kind is the one included in Cloudflare's free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Contest"] }]
+}
