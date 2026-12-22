@@ -1,7 +1,7 @@
 // The contest rules: who may see what, and who wins. Pure functions, no I/O.
 //
 // state = {
-//   teams:  [{ id, name, color, dishes: [name, name, name] }],
+//   teams:  [{ id, name, color, dishes: [name, name, name] }], color is null until the Admin picks one
 //   judges: [{ id, n, code, joined }],
 //   votes:  [{ judge, team, course, score, hidden }],
 //   status: ['pending' | 'open' | 'closed', x3],
@@ -47,7 +47,7 @@ const courseProgress = (state) =>
 /** For Viewers. Never contains a Team name before the Reveal. `big` also hides scores of an open Course. */
 export function publicView(state, { big = false } = {}) {
   const shown = state.frozen ?? freeze(state);
-  const teams = state.teams.map((t) => {
+  const teams = state.teams.filter((t) => t.color).map((t) => {
     const dishes = t.dishes.map((name, c) => ({
       name,
       votes: votesFor(state, t.id, c).length,

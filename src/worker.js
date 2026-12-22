@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { COLORS, COURSES, adminView, freeze, judgeView, publicView } from './contest.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
+const MIN_TEAMS = 2;
 const MAX_JUDGES = 40;
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
 
@@ -32,12 +33,19 @@ export class Contest extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL UNIQUE, dishes TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS lineup (id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT UNIQUE, dishes TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS judges (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, code TEXT NOT NULL UNIQUE, joined INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS votes (
         judge INTEGER NOT NULL, team INTEGER NOT NULL, course INTEGER NOT NULL, score INTEGER NOT NULL,
         hidden INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (judge, team, course));
     `);
+    // The first release kept teams in a table that required a color. Move any that are there.
+    if (this.rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'teams'").length) {
+      ctx.storage.transactionSync(() => {
+        this.sql.exec('INSERT INTO lineup SELECT id, name, color, dishes FROM teams');
+        this.sql.exec('DROP TABLE teams');
+      });
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
@@ -55,7 +63,7 @@ export class Contest extends DurableObject {
   // Kept in memory between changes, so 200 people connecting doesn't mean 200 reads of every row.
   state() {
     return (this.cached ??= {
-      teams: this.rows('SELECT * FROM teams ORDER BY id').map((t) => ({ ...t, dishes: JSON.parse(t.dishes) })),
+      teams: this.rows('SELECT * FROM lineup ORDER BY id').map((t) => ({ ...t, dishes: JSON.parse(t.dishes) })),
       judges: this.rows('SELECT * FROM judges ORDER BY n').map((j) => ({ ...j, joined: !!j.joined })),
       votes: this.rows('SELECT * FROM votes').map((v) => ({ ...v, hidden: !!v.hidden })),
       status: this.meta('status', ['pending', 'pending', 'pending']),
@@ -126,47 +134,50 @@ export class Contest extends DurableObject {
   vote(judge, { team, course, score }) {
     if (!Number.isInteger(score) || score < 1 || score > 10) refuse('Scores go from 1 to 10.');
     if (!Number.isInteger(course) || this.meta('status', [])[course] !== 'open') refuse('Voting for this course has closed.');
-    if (!this.rows('SELECT id FROM teams WHERE id = ?', Number(team)).length) refuse('That dish is no longer in the contest.');
+    if (!this.rows('SELECT id FROM lineup WHERE id = ?', Number(team)).length) refuse('That dish is no longer in the contest.');
     this.sql.exec('INSERT OR REPLACE INTO votes VALUES (?, ?, ?, ?, 0)', judge.id, Number(team), course, score);
   }
 
   actions = {
-    'add-team': () => {
-      const used = this.rows('SELECT color FROM teams').map((t) => t.color);
-      const color = COLORS.find((c) => !used.includes(c)) ?? refuse(`The limit is ${COLORS.length} teams, one per color.`);
-      this.sql.exec('INSERT INTO teams (name, color, dishes) VALUES (?, ?, ?)', '', color, JSON.stringify(['', '', '']));
+    // The numbers of teams and judges are set once. Only "Start over" allows setting them again.
+    'set-teams': ({ count }) => {
+      if (this.state().teams.length) refuse('The number of teams is already set.');
+      if (!Number.isInteger(count) || count < MIN_TEAMS || count > COLORS.length) refuse(`Choose ${MIN_TEAMS} to ${COLORS.length} teams.`);
+      for (let i = 0; i < count; i++) this.sql.exec('INSERT INTO lineup (name, color, dishes) VALUES (?, NULL, ?)', '', JSON.stringify(['', '', '']));
     },
     'save-team': ({ id, name, color, dishes }) => {
-      if (!COLORS.includes(color)) refuse('Pick a color from the list.');
+      const { teams } = this.state();
+      const team = teams.find((t) => t.id === id) ?? refuse('That team no longer exists.');
+      const wanted = color || null;
+      if (wanted ? !COLORS.includes(wanted) : team.color) refuse('Pick a color from the list.');
       if (!Array.isArray(dishes) || dishes.length !== COURSES.length) refuse('Each team has three dishes.');
-      if (this.rows('SELECT id FROM teams WHERE color = ? AND id != ?', color, Number(id)).length) refuse(`Another team is already ${color}.`);
+      const holder = wanted && teams.find((t) => t.color === wanted && t.id !== id);
+      if (holder) {
+        if (!team.color) refuse(`Another team is already ${wanted}.`);
+        // Swap. Colors are unique, so let go of this team's color first.
+        this.sql.exec('UPDATE lineup SET color = NULL WHERE id = ?', id);
+        this.sql.exec('UPDATE lineup SET color = ? WHERE id = ?', team.color, holder.id);
+      }
       const clean = JSON.stringify(dishes.map((d) => text(d, 60)));
-      this.sql.exec('UPDATE teams SET name = ?, color = ?, dishes = ? WHERE id = ?', text(name, 40), color, clean, Number(id));
+      this.sql.exec('UPDATE lineup SET name = ?, color = ?, dishes = ? WHERE id = ?', text(name, 40), wanted, clean, id);
     },
-    'remove-team': ({ id }) => {
-      this.sql.exec('DELETE FROM teams WHERE id = ?', Number(id));
-      this.sql.exec('DELETE FROM votes WHERE team = ?', Number(id));
-    },
-    'add-judges': ({ count }) => {
-      const have = this.rows('SELECT n FROM judges ORDER BY n').map((j) => j.n);
-      if (!Number.isInteger(count) || count < 1 || have.length + count > MAX_JUDGES) refuse(`You can have up to ${MAX_JUDGES} judges.`);
-      for (let i = 1, n = (have.at(-1) ?? 0) + 1; i <= count; i++, n++) this.sql.exec('INSERT INTO judges (n, code) VALUES (?, ?)', n, newCode());
+    'set-judges': ({ count }) => {
+      if (this.state().judges.length) refuse('The number of judges is already set.');
+      if (!Number.isInteger(count) || count < 1 || count > MAX_JUDGES) refuse(`Choose 1 to ${MAX_JUDGES} judges.`);
+      for (let n = 1; n <= count; n++) this.sql.exec('INSERT INTO judges (n, code) VALUES (?, ?)', n, newCode());
     },
     // A lost card: the seat keeps its votes, but whoever scans the new card cannot read them.
     'replace-card': ({ id }) => {
       this.sql.exec('UPDATE judges SET code = ?, joined = 0 WHERE id = ?', newCode(), Number(id));
       this.sql.exec('UPDATE votes SET hidden = 1 WHERE judge = ?', Number(id));
     },
-    'remove-judge': ({ id }) => {
-      this.sql.exec('DELETE FROM judges WHERE id = ?', Number(id));
-      this.sql.exec('DELETE FROM votes WHERE judge = ?', Number(id));
-    },
     'open-course': ({ course }) => {
       const { teams, judges, revealed } = this.state();
       const status = [...this.state().status];
       if (!Number.isInteger(course) || !COURSES[course]) refuse('Unknown course.');
       if (revealed) refuse('The winner has been revealed. Undo the reveal first.');
-      if (!teams.length || !judges.length) refuse('Add at least one team and one judge first.');
+      if (!teams.length || !judges.length) refuse('Set the number of teams and judges first.');
+      if (teams.some((t) => !t.color)) refuse('Pick a color for every team first.');
       if (status.includes('open')) refuse('Close the course that is open first.');
       status[course] = 'open';
       this.setMeta('status', status);
@@ -194,7 +205,7 @@ export class Contest extends DurableObject {
     },
     'start-over': ({ confirm }) => {
       if (confirm !== 'START OVER') refuse('Type START OVER to confirm.');
-      for (const table of ['votes', 'meta', 'teams', 'judges']) this.sql.exec(`DELETE FROM ${table}`);
+      for (const table of ['votes', 'meta', 'lineup', 'judges']) this.sql.exec(`DELETE FROM ${table}`);
     },
   };
 

@@ -75,7 +75,7 @@ function scoreboard(s) {
       cols.append(el);
     }
     el.innerHTML = `${cloche(t.color)}<div class="ped"><span class="num">${t.total ? fix(t.total) : '–'}</span><b>${t.color}</b></div>`;
-    el.style.setProperty('--h', `${30 + t.total * 2.1}%`);
+    el.style.setProperty('--share', t.total / 30);
     el.style.order = rank;
   });
   if (!still) {

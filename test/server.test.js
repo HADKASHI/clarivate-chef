@@ -40,20 +40,29 @@ const look = (view, cookie = '') =>
   });
 
 test('a whole contest', async () => {
-  assert.equal((await post('admin/add-team')).status, 401);
+  assert.equal((await post('admin/set-teams', { count: 2 })).status, 401);
   assert.equal((await post('admin/login', { password: 'nope' })).status, 401);
   assert.equal(await look('admin'), 4001);
   const { cookie: admin } = await post('admin/login', { password: PASSWORD });
   const run = (action, body) => post(`admin/${action}`, body, admin);
 
-  await run('add-team');
-  await run('add-team');
-  await run('add-judges', { count: 3 });
+  for (const count of [1, 11, 2.5, '2']) assert.equal((await run('set-teams', { count })).status, 400);
+  await run('set-teams', { count: 2 });
+  await run('set-judges', { count: 3 });
+  assert.equal((await run('set-teams', { count: 3 })).status, 400, 'the number of teams is final');
+  assert.equal((await run('set-judges', { count: 4 })).status, 400, 'the number of judges is final');
   let desk = await look('admin', admin);
   const [red, blue] = desk.teams;
+  assert.equal((await run('open-course', { course: 0 })).status, 400, 'voting needs every color picked');
+  assert.equal((await look('public')).teams.length, 0);
   await run('save-team', { id: red.id, name: 'Secret One', color: 'Red', dishes: ['a', 'b', 'c'] });
   await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['d', 'e', 'f'] });
-  assert.equal((await run('save-team', { id: blue.id, name: 'x', color: 'Red', dishes: ['', '', ''] })).status, 400);
+  assert.equal((await run('save-team', { id: blue.id, name: 'Secret Two', color: '', dishes: ['d', 'e', 'f'] })).status, 400, 'a picked color cannot be emptied');
+  const colors = async () => (await look('admin', admin)).teams.map((t) => t.color);
+  await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Red', dishes: ['d', 'e', 'f'] });
+  assert.deepEqual(await colors(), ['Blue', 'Red'], 'picking a taken color swaps');
+  await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['d', 'e', 'f'] });
+  assert.deepEqual(await colors(), ['Red', 'Blue']);
 
   // Judges
   assert.equal((await post('judge/login', { code: 'WRONG' })).status, 401);
@@ -120,7 +129,7 @@ test('200 viewers all get a live update', async () => {
   const all = Array.from({ length: 200 }, () => new WebSocket(`ws://localhost:${PORT}/ws?view=public`));
   await Promise.all(all.map((ws) => new Promise((r) => (ws.onmessage = r))));
   const updated = Promise.all(all.map((ws) => new Promise((r) => (ws.onmessage = () => r(got++)))));
-  await post('admin/add-team', {}, admin);
+  await post('admin/set-teams', { count: 2 }, admin);
   await updated;
   assert.equal(got, 200);
   all.forEach((ws) => ws.close());

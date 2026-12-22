@@ -59,9 +59,11 @@ function build() {
   const link = (path, title, line) => `<div class="card"><h3>${title}</h3><p class="soft">${line}</p>${qr(location.origin + path)}<a class="link" href="${path || '/'}" target="_blank" rel="noopener">${location.host}${path}</a></div>`;
   app.innerHTML = `<div class="desk"><header><h1>Run the show</h1>${logo}</header>
     <div id="courses" class="grid"></div><div id="finale" class="grid"></div>
-    <section><h2>Teams and dishes</h2><p class="soft">Only you see team names until the reveal. Dish names are public, so leave out anything that hints at the cook. Changes save when you leave a field.</p><div id="teams" class="grid"></div><div class="row"><button class="go" data-do="add-team">Add a team</button></div></section>
+    <section><h2>Teams and dishes</h2><p class="soft">Only you see team names until the reveal. Dish names are public, so leave out anything that hints at the cook. Changes save when you leave a field.</p>
+      <div class="row" id="set-teams"><label for="team-count">How many teams?</label><input id="team-count" class="count" type="number" min="2" max="10" value="6"><button class="go" data-do="set-teams">Set teams</button></div><div id="teams" class="grid"></div></section>
     <section class="cards"><h2>Judges</h2><p class="soft">Each judge scans one card. Shuffle the printed cards and let judges draw one, so even you don't know who has which. A card's code disappears from here once it's used.</p>
-      <div class="row"><input id="count" class="count" type="number" min="1" max="40" value="5" aria-label="How many judges to add"><button class="go" data-do="add-judges">Add judges</button><button class="plain" data-do="print">Print cards</button></div><div id="judges" class="seats"></div></section>
+      <div class="row" id="set-judges"><label for="judge-count">How many judges?</label><input id="judge-count" class="count" type="number" min="1" max="40" value="5"><button class="go" data-do="set-judges">Set judges</button></div>
+      <div class="row" id="print" hidden><button class="plain" data-do="print">Print cards</button></div><div id="judges" class="seats"></div></section>
     <section><h2>Links to share</h2><div class="grid">${link('', 'Viewers', 'For everyone. Live scores and the reveal.')}${link('/screen', 'Big screen', 'For the projector. Hides a course until its voting closes.')}</div></section>
     <section><h2>Reset</h2><div class="grid"><div class="card"><h3>Clear votes</h3><p class="soft">Use this after testing. Deletes all votes, closes every course and undoes the reveal. Teams, dishes and judge cards stay.</p><div class="row"><button class="plain" data-do="clear-votes">Clear votes</button></div></div>
       <div class="card"><h3>Start over</h3><p class="soft">Deletes everything, including teams and judge cards. Printed cards stop working.</p><div class="row"><button class="plain" data-do="start-over">Start over</button></div></div></div></section>
@@ -92,20 +94,25 @@ function finaleCards(s) {
 function hints(t) {
   const words = t.name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && w !== 'the' && w !== 'and');
   if (t.dishes.some((d) => words.some((w) => d.toLowerCase().includes(w)))) return 'A dish name contains part of the team name, which could give it away.';
+  if (!t.color) return 'Needs a color before voting can open.';
   return t.name ? '' : 'Needs a team name before the reveal.';
 }
-const teamCard = (t, s) => {
+const teamCard = (t, i, s) => {
   const field = (name, label, value, max) => `<label>${label}<input name="${name}" value="${esc(value)}" maxlength="${max}" autocomplete="off"></label>`;
-  const colors = s.colors.filter((c) => c === t.color || !s.teams.some((x) => x.color === c));
-  return `<form class="card team" data-id="${t.id}"><div class="who">${cloche(t.color)}<select name="color" aria-label="Color">${colors.map((c) => `<option ${c === t.color ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-    ${field('name', 'Team name (secret)', t.name, 40)}${COURSES.map((c, i) => field(`d${i}`, c, t.dishes[i], 60)).join('')}
-    ${hints(t) ? `<p class="warn">${hints(t)}</p>` : ''}<div class="row"><button type="button" class="plain" data-do="remove-team" data-id="${t.id}">Remove</button></div></form>`;
+  const option = (c) => {
+    const holder = s.teams.findIndex((x) => x.color === c && x !== t);
+    if (holder < 0) return `<option value="${c}" ${c === t.color ? 'selected' : ''}>${c}</option>`;
+    return t.color ? `<option value="${c}">${c} (swap with team ${holder + 1})</option>` : '';
+  };
+  return `<form class="card team" data-id="${t.id}"><h3>Team ${i + 1}</h3><div class="who">${cloche(t.color)}<select name="color" aria-label="Color for team ${i + 1}">${t.color ? '' : '<option value="">Pick a color</option>'}${s.colors.map(option).join('')}</select></div>
+    ${field('name', 'Team name (secret)', t.name, 40)}${COURSES.map((c, n) => field(`d${n}`, c, t.dishes[n], 60)).join('')}
+    ${hints(t) ? `<p class="warn">${hints(t)}</p>` : ''}</form>`;
 };
 
 const seat = (j) =>
   j.joined
-    ? `<div class="seat in"><h3>Judge ${j.n}</h3><p>Joined ✓</p><div class="row" style="justify-content:center"><button class="plain" data-do="replace-card" data-id="${j.id}" data-n="${j.n}">New card</button><button class="plain" data-do="remove-judge" data-id="${j.id}" data-n="${j.n}">Remove</button></div></div>`
-    : `<div class="seat"><h3>Judge ${j.n}</h3>${qr(`${location.origin}/judge#${j.code}`)}<p class="code">${j.code.slice(0, 4)}-${j.code.slice(4)}</p><p class="soft">${location.host}/judge</p><button class="plain" data-do="remove-judge" data-id="${j.id}" data-n="${j.n}">Remove</button></div>`;
+    ? `<div class="seat in"><h3>Judge ${j.n}</h3><p>Joined ✓</p><div class="row" style="justify-content:center"><button class="plain" data-do="replace-card" data-id="${j.id}" data-n="${j.n}">New card</button></div></div>`
+    : `<div class="seat"><h3>Judge ${j.n}</h3>${qr(`${location.origin}/judge#${j.code}`)}<p class="code">${j.code.slice(0, 4)}-${j.code.slice(4)}</p><p class="soft">${location.host}/judge</p></div>`;
 
 // Redraw a part only when it changed, and never under someone who is typing in it.
 const drawn = {};
@@ -120,9 +127,12 @@ function render() {
     build();
     $('teams').addEventListener('focusout', () => setTimeout(render, 400));
   }
+  $('set-teams').hidden = state.teams.length > 0;
+  $('set-judges').hidden = state.judges.length > 0;
+  $('print').hidden = !state.judges.some((j) => !j.joined);
   draw('courses', courseCards(state));
   draw('finale', finaleCards(state));
-  draw('teams', state.teams.map((t) => teamCard(t, state)).join(''));
+  draw('teams', state.teams.map((t, i) => teamCard(t, i, state)).join(''));
   draw('judges', state.judges.map(seat).join(''));
 }
 
@@ -145,8 +155,15 @@ app.addEventListener('click', async (e) => {
   const { n } = button.dataset;
   const name = COURSES[course];
   if (action === 'print') return print();
-  if (action === 'add-team') return act(action);
-  if (action === 'add-judges') return act(action, { count: Number($('count').value) });
+  if (action === 'set-teams' || action === 'set-judges') {
+    const what = action === 'set-teams' ? 'team' : 'judge';
+    const field = $(`${what}-count`);
+    if (!field.reportValidity()) return;
+    const count = Number(field.value);
+    const line = `You can't change this number later, unless you start over.${what === 'team' ? ' You pick colors and fill in names and dishes next.' : ''}`;
+    if (await ask(`Set ${count} ${what}${count === 1 ? '' : 's'}?`, line, `Set ${what}s`)) act(action, { count });
+    return;
+  }
   if (action === 'freeze') return act(action, { on: !state.frozen });
   if (action === 'open-course') {
     if (state.courses[course].status === 'closed' && !(await ask(`Reopen ${name.toLowerCase()}?`, 'Judges will be able to vote and change their votes again.', 'Reopen'))) return;
@@ -161,15 +178,6 @@ app.addEventListener('click', async (e) => {
   if (action === 'reveal') {
     if (state.revealed) return act(action, { on: false });
     if (await ask('Reveal the winner?', 'Every phone and the big screen will show the winner and all team names.', 'Reveal')) act(action, { on: true });
-    return;
-  }
-  if (action === 'remove-team') {
-    const t = state.teams.find((x) => x.id === id);
-    if (await ask(`Remove ${t.color}?`, 'This also deletes the votes for its dishes.', 'Remove')) act(action, { id });
-    return;
-  }
-  if (action === 'remove-judge') {
-    if (await ask(`Remove judge ${n}?`, 'This also deletes every vote they cast.', 'Remove')) act(action, { id });
     return;
   }
   if (action === 'replace-card') {
