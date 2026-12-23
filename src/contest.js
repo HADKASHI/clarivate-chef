@@ -6,6 +6,7 @@
 //   votes:  [{ judge, team, course, score, hidden }],
 //   status: ['pending' | 'open' | 'closed', x3],
 //   frozen: null | { scores: { 'team:course': number | null }, status: [...] },
+//   holding: boolean, true while the dome still covers the newest place: nobody gets its name or color yet
 //   revealed: 0 | 1 | 2 | 3, how many places of the podium have been revealed, last place first
 // }
 
@@ -87,13 +88,14 @@ export function podium(state) {
   return [3, 2, 1].map((place) => ({ place, teams: standings.filter((t) => t.place === place) })).filter((p) => p.teams.length);
 }
 
-const isComplete = (state) => state.revealed > 0 && state.revealed >= podium(state).length;
+const isComplete = (state) => state.revealed > 0 && !state.holding && state.revealed >= podium(state).length;
 
 function reveal(state) {
   if (!state.revealed) return null;
   const shown = podium(state)
     .slice(0, state.revealed)
     .map(({ place, teams }) => ({ place, total: teams[0].total, teams: teams.map((t) => ({ name: t.name, color: t.color })) }));
+  if (state.holding) Object.assign(shown.at(-1), { total: null, teams: null });
   return { shown, awards: isComplete(state) ? result(state).awards : null };
 }
 

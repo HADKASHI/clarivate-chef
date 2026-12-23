@@ -94,37 +94,38 @@ function scoreboard(s) {
 const PLACE = { 1: 'the winner', 2: 'second place', 3: 'third place' };
 const names = (teams) => teams.map((t) => esc(t.name)).join(' and ');
 
-let shownResult, lifting;
+// The server holds back the newest name while the dome rattles, then sends it. That is when the dome lifts.
+let staged, lifted;
 function reveal(r) {
-  const key = JSON.stringify(r);
-  if (key === shownResult) return;
-  shownResult = key;
-  clearTimeout(lifting);
   const now = r.shown.at(-1);
-  const earlier = r.shown.slice(0, -1).reverse();
-  app.innerHTML = `<section class="win">${logo}<h1>And ${PLACE[now.place]} is</h1><div class="lift wait"><svg viewBox="0 0 120 91" aria-hidden="true"><g transform="translate(0 17)">${plate}</g></svg><div class="prize" aria-live="polite"></div><svg viewBox="0 0 120 91" aria-hidden="true"><g class="dome"><g transform="translate(0 17)">${dome('#b9b2b4')}</g></g></svg></div>
-    <div class="podium">${earlier.map((p) => `<div>${cloche(p.teams[0].color)}<span><small>${p.place === 2 ? 'Second' : 'Third'} place, ${fix(p.total)}</small><br>${names(p.teams)}</span></div>`).join('')}</div><div class="after"></div></section>`;
-  lifting = setTimeout(() => {
-    const page = app.querySelector('.win');
-    if (now.place === 1) page.querySelector('h1').textContent = now.teams.length > 1 ? 'Season 3 is a tie' : 'Season 3 has a champion';
-    page.querySelector('.lift').classList.remove('wait');
-    page.querySelector('.shell').setAttribute('fill', PAINT[now.teams[0].color][0]);
-    // Long names, or several tied ones, shrink to stay clear of the dome.
-    const letters = now.teams.map((t) => t.name).join(' and ').length;
-    page.querySelector('.prize').style.setProperty('--fit', letters > 45 ? 0.5 : letters > 22 ? 0.7 : 1);
-    page.querySelector('.prize').innerHTML = `<b>${names(now.teams)}</b><span>${now.teams.map((t) => t.color).join(' and ')}, ${fix(now.total)} out of 30</span>`;
-    page.querySelector('.after').innerHTML = r.awards
-      ? `<div class="awards">${r.awards.filter((a) => a.teams.length).map((a) => `<div><p>Best ${a.course.toLowerCase()}, ${fix(a.score)}</p><h3>${names(a.teams)}</h3><p>${a.teams.map((t) => esc(t.dish)).filter(Boolean).join(' and ')}</p></div>`).join('')}</div>`
-      : '';
-    page.classList.add('open');
-  }, 3000);
+  if (staged !== now.place) {
+    staged = now.place;
+    lifted = false;
+    const earlier = r.shown.slice(0, -1).reverse();
+    app.innerHTML = `<section class="win">${logo}<h1>And ${PLACE[now.place]} is</h1><div class="lift wait"><svg viewBox="0 0 120 91" aria-hidden="true"><g transform="translate(0 17)">${plate}</g></svg><div class="prize" aria-live="polite"></div><svg viewBox="0 0 120 91" aria-hidden="true"><g class="dome"><g transform="translate(0 17)">${dome('#b9b2b4')}</g></g></svg></div>
+      <div class="podium">${earlier.map((p) => `<div>${cloche(p.teams[0].color)}<span><small>${p.place === 2 ? 'Second' : 'Third'} place, ${fix(p.total)}</small><br>${names(p.teams)}</span></div>`).join('')}</div><div class="after"></div></section>`;
+    app.offsetWidth; // start from the closed dome, so lifting it animates
+  }
+  if (!now.teams || lifted) return;
+  lifted = true;
+  const page = app.querySelector('.win');
+  if (now.place === 1) page.querySelector('h1').textContent = now.teams.length > 1 ? 'Season 3 is a tie' : 'Season 3 has a champion';
+  page.querySelector('.lift').classList.remove('wait');
+  page.querySelector('.shell').setAttribute('fill', PAINT[now.teams[0].color][0]);
+  // Long names, or several tied ones, shrink to stay clear of the dome.
+  const letters = now.teams.map((t) => t.name).join(' and ').length;
+  page.querySelector('.prize').style.setProperty('--fit', letters > 45 ? 0.5 : letters > 22 ? 0.7 : 1);
+  page.querySelector('.prize').innerHTML = `<b>${names(now.teams)}</b><span>${now.teams.map((t) => t.color).join(' and ')}, ${fix(now.total)} out of 30</span>`;
+  page.querySelector('.after').innerHTML = r.awards
+    ? `<div class="awards">${r.awards.filter((a) => a.teams.length).map((a) => `<div><p>Best ${a.course.toLowerCase()}, ${fix(a.score)}</p><h3>${names(a.teams)}</h3><p>${a.teams.map((t) => esc(t.dish)).filter(Boolean).join(' and ')}</p></div>`).join('')}</div>`
+    : '';
+  page.classList.add('open');
 }
 
 live(big ? 'big' : 'public', {
   onState(s) {
     if (s.result) return reveal(s.result);
-    clearTimeout(lifting);
-    shownResult = null;
+    staged = null;
     scoreboard(s);
   },
   onDenied: () => location.replace('/judge'),

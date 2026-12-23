@@ -43,6 +43,7 @@ test('a whole contest', async () => {
   assert.equal((await post('admin/set-teams', { count: 2 })).status, 401);
   assert.equal((await post('admin/login', { password: 'nope' })).status, 401);
   assert.equal(await look('admin'), 4001);
+  for (const view of ['', 'constructor', '__proto__']) assert.equal(await look(view), 4003);
   const { cookie: admin } = await post('admin/login', { password: PASSWORD });
   const run = (action, body) => post(`admin/${action}`, body, admin);
 
@@ -103,10 +104,15 @@ test('a whole contest', async () => {
     await run('open-course', { course });
     await run('close-course', { course });
   }
+  const drumroll = () => new Promise((r) => setTimeout(r, 3300));
   await run('reveal', { step: 1 });
+  assert.deepEqual((await look('public')).result.shown, [{ place: 2, total: null, teams: null }], 'nothing leaves the server during the drumroll');
+  await drumroll();
   assert.equal((await run('reveal', { step: 1 })).status, 400, 'a double click reveals one place');
   assert.doesNotMatch(JSON.stringify(await look('public')), /Secret One/);
   await run('reveal', { step: 2 });
+  assert.doesNotMatch(JSON.stringify([await look('public'), await look('judge', judges[1])]), /Secret One/);
+  await drumroll();
   assert.equal((await look('public')).result.shown[1].teams[0].name, 'Secret One');
   assert.equal((await run('reveal', { step: 3 })).status, 400);
 

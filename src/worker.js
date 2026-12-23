@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { COLORS, COURSES, adminView, freeze, judgeView, podium, publicView } from './contest.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
+const DRUMROLL = 3000; // ms between the Admin's click and the name leaving the server
 const MIN_TEAMS = 2;
 const MAX_JUDGES = 40;
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
@@ -75,6 +76,7 @@ export class Contest extends DurableObject {
       votes: this.rows('SELECT * FROM votes').map((v) => ({ ...v, hidden: !!v.hidden })),
       status: this.meta('status', ['pending', 'pending', 'pending']),
       frozen: this.meta('frozen', null),
+      holding: !!this.drumroll,
       revealed: Number(this.meta('revealed', 0)),
     });
   }
@@ -204,6 +206,13 @@ export class Contest extends DurableObject {
         if (step !== revealed + 1 || step > podium(this.state()).length) refuse('That place is already revealed.');
       }
       this.setMeta('revealed', step);
+      this.stopDrumroll();
+      if (step) {
+        this.drumroll = setTimeout(() => {
+          this.stopDrumroll();
+          this.broadcast();
+        }, DRUMROLL);
+      }
     },
     'clear-votes': ({ confirm }) => {
       if (confirm !== 'CLEAR') refuse('Type CLEAR to confirm.');
@@ -216,12 +225,18 @@ export class Contest extends DurableObject {
     },
   };
 
+  stopDrumroll() {
+    clearTimeout(this.drumroll);
+    this.drumroll = null;
+  }
+
   // ---- live updates ----
   async connect(request, view) {
     if (request.headers.get('Upgrade') !== 'websocket') return json({ error: 'Expected a WebSocket.' }, 426);
     const admin = await this.isAdmin(request);
     const judge = this.judgeFrom(request);
-    const allowed = { public: admin || !judge, big: admin || !judge, judge: !!judge, admin }[view];
+    const access = { public: admin || !judge, big: admin || !judge, judge: !!judge, admin };
+    const allowed = Object.hasOwn(access, view) && access[view];
     const [client, server] = Object.values(new WebSocketPair());
     if (!allowed) {
       // Accept, then close with a code: browsers hide the reason for a refused upgrade.
