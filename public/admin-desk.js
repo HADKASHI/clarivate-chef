@@ -59,7 +59,11 @@ function nextStep(s) {
       { side: `<span class="say">${c.votes} of ${c.expected} votes</span>`, more: meter(c) + counts(s, c) });
   }
   const next = s.courses.findIndex((c) => c.status === 'pending');
-  if (next >= 0 && !s.revealed) return box(`next${next}`, s.courses[next].name, `Voting hasn’t started.${frozen}`, `<button class="go" data-do="open-course" data-course="${next}">Open voting</button>`);
+  if (next >= 0 && !s.revealed) {
+    const { name, problem } = s.courses[next];
+    if (problem) return box(`dishes${next}`, name, problem, '<button class="go" data-go="teams">Name the dishes</button>');
+    return box(`next${next}`, name, `Voting hasn’t started.${frozen}`, `<button class="go" data-do="open-course" data-course="${next}">Open voting</button>`);
+  }
   const title = !s.revealed ? 'Time for the reveal' : nextPlace(s) ? 'The reveal is on' : 'We have a winner';
   const buttons = nameless(s) && !s.revealed ? '<button class="go" data-go="teams">Name the teams</button>' : revealButtons(s);
   return box('reveal', title, revealText(s), buttons, { more: covers(s) });

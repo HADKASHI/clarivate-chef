@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  COLORS, COURSES, Refused, addTime, adminView, defaultTimers, freeze, judgeView, pauseTimer, podium, publicView, refuse, resetTimer,
+  COLORS, COURSES, Refused, addTime, adminView, defaultTimers, dishProblem, freeze, judgeView, pauseTimer, podium, publicView, refuse, resetTimer,
   setTimer, startReadyTimers, startTimer,
 } from './contest.js';
 
@@ -171,8 +171,13 @@ export class Contest extends DurableObject {
         this.sql.exec('UPDATE lineup SET color = NULL WHERE id = ?', id);
         this.sql.exec('UPDATE lineup SET color = ? WHERE id = ?', team.color, holder.id);
       }
-      const clean = JSON.stringify(dishes.map((d) => text(d, 60)));
-      this.sql.exec('UPDATE lineup SET name = ?, color = ?, dishes = ? WHERE id = ?', text(name, 40), color, clean, id);
+      const names = dishes.map((d) => text(d, 60));
+      const open = this.state().status.indexOf('open');
+      if (open >= 0 && names[open] !== team.dishes[open]) {
+        const problem = dishProblem({ teams: teams.map((t) => (t === team ? { ...t, dishes: names } : t)) }, open);
+        if (problem) refuse(`Judges are voting right now. ${problem}`);
+      }
+      this.sql.exec('UPDATE lineup SET name = ?, color = ?, dishes = ? WHERE id = ?', text(name, 40), color, JSON.stringify(names), id);
     },
     'set-judges': ({ count }) => {
       if (this.state().judges.length) refuse('The number of judges is already set.');
@@ -191,6 +196,8 @@ export class Contest extends DurableObject {
       if (revealed) refuse('The winner has been revealed. Undo the reveal first.');
       if (!teams.length || !judges.length) refuse('Set the number of teams and judges first.');
       if (status.includes('open')) refuse('Close the course that is open first.');
+      const problem = dishProblem(this.state(), course);
+      if (problem) refuse(problem);
       status[course] = 'open';
       this.setMeta('status', status);
     },

@@ -82,7 +82,12 @@ test('a whole contest', async () => {
   const home = await fetch(BASE, { headers: { Cookie: judges[0] }, redirect: 'manual' });
   assert.equal(home.headers.get('location'), '/judge');
 
+  await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['A', 'e', 'f'] });
+  assert.equal((await run('open-course', { course: 0 })).status, 400, 'judges could not tell the dishes apart');
+  await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['d', 'e', 'f'] });
   await run('open-course', { course: 0 });
+  assert.equal((await run('save-team', { id: blue.id, name: 'Secret Two', color: 'Blue', dishes: ['', 'e', 'f'] })).status, 400, 'an open dish keeps a name');
+  assert.doesNotMatch(JSON.stringify(await look('judge', judges[0])), /Red|Blue|color/);
   assert.equal((await run('open-course', { course: 1 })).status, 400, 'one course at a time');
   for (const bad of [0, 11, 7.5, '8', null]) assert.equal((await vote(0, red.id, 0, bad)).status, 400);
   await vote(0, red.id, 0, 2);
@@ -143,6 +148,7 @@ test('timers', async () => {
   await run('start-over', { confirm: 'START OVER' });
   await run('set-teams', { count: 2 });
   await run('set-judges', { count: 1 });
+  for (const { id, color } of (await look('admin', admin)).teams) await run('save-team', { id, name: '', color, dishes: [`Dish ${id}`, '', ''] });
   await run('open-course', { course: 0 });
 
   // Nothing about timers is stored yet, as in a contest from before there were any.

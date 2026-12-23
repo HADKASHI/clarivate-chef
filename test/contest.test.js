@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addTime, adminView, defaultTimers, freeze, judgeView, pauseTimer, podium, publicView, readTimer, resetTimer, setTimer, startReadyTimers,
+  addTime, adminView, defaultTimers, dishProblem, freeze, judgeView, pauseTimer, podium, publicView, readTimer, resetTimer, setTimer, startReadyTimers,
   startTimer,
 } from '../src/contest.js';
 import { clock, lineUp } from '../public/timers.js';
@@ -31,9 +31,24 @@ test('team names stay out of every view except the admin one until the reveal', 
   assert.doesNotMatch(JSON.stringify(publicView(s)), /"name":"[a-f]"/, 'viewers do not');
 });
 
+test('nothing links a dish name to a color for judges or viewers', () => {
+  const s = make({ status: ['open', 'pending', 'pending'] });
+  s.teams.reverse();
+  assert.doesNotMatch(JSON.stringify([judgeView(s, 1), judgeView(make({ revealed: 2, votes: votes({ 1: [[8]], 2: [[7]] }) }), 1)]), /Red|Blue|color/);
+  assert.deepEqual(judgeView(s, 1).dishes.map((d) => d.name), ['a', 'd'], 'judges get dishes by name, not by team');
+  assert.deepEqual(publicView(s).teams.map((t) => [t.color, t.id]), [['Red', undefined], ['Blue', undefined]], 'viewers get no ids, nor their order');
+});
+
+test('every dish in a course needs a name of its own', () => {
+  const problem = (a, b) => dishProblem({ teams: [{ dishes: [a] }, { dishes: [b] }] }, 0);
+  assert.equal(problem('Soup', 'Salad'), null);
+  assert.match(problem('Soup', ''), /^1 appetizer dish still needs a name/);
+  assert.match(problem('Soup', 'soup'), /can’t tell them apart/);
+});
+
 test('an open dish shows its score only after 3 votes; a closed one always does', () => {
   const s = make({ status: ['open', 'pending', 'pending'], votes: votes({ 1: [[6, 7]], 2: [[6, 7, 8]] }) });
-  const score = (view, id) => view.teams.find((t) => t.id === id).dishes[0].score;
+  const score = (view, id) => view.teams.find((t) => t.color === (id === 1 ? 'Red' : 'Blue')).dishes[0].score;
   assert.equal(score(publicView(s), 1), null);
   assert.equal(score(publicView(s), 2), 7);
   assert.equal(score(publicView(s, { big: true }), 2), null);

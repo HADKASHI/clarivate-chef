@@ -13,11 +13,11 @@ One of the three fixed stages of the contest: appetizer, main course or dessert.
 _Avoid_: Round, category
 
 **Dish**:
-What one Team serves for one Course. It is the thing that gets scored. Its name is shown to Judges but not to Viewers.
+What one Team serves for one Course. It is the thing that gets scored. Judges know it only by its name, which Viewers never see before the Reveal ends.
 _Avoid_: Plate, entry
 
 **Label**:
-The one color a Team carries across all three Courses, shown in place of its name. Until the Reveal, only the Admin can see which Team is behind it.
+The one color a Team carries across all three Courses, shown to Viewers in place of its name. Judges never see it. Until the Reveal, only the Admin can see which Team is behind it.
 _Avoid_: Tag
 
 **Reveal**:

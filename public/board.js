@@ -72,17 +72,17 @@ function scoreboard(s) {
   const cols = document.getElementById('cols');
   cols.classList.toggle('many', s.teams.length > 6);
   const before = new Map([...cols.children].map((el) => [el.dataset.team, el.offsetLeft]));
-  for (const el of [...cols.children]) if (!s.teams.some((t) => t.id == el.dataset.team)) el.remove();
+  for (const el of [...cols.children]) if (!s.teams.some((t) => t.color === el.dataset.color)) el.remove();
   // Heights show the distance to the leader. Three points or more fills the whole stage; closer races look closer.
   const totals = s.teams.map((t) => t.total);
   const lead = Math.max(...totals);
   const range = Math.max(lead - Math.min(...totals), 3);
   s.teams.forEach((t, rank) => {
-    let el = cols.querySelector(`[data-team="${t.id}"]`);
+    let el = cols.querySelector(`[data-color="${t.color}"]`);
     if (!el) {
       el = document.createElement('div');
       el.className = 'col';
-      el.dataset.team = t.id;
+      el.dataset.color = t.color;
       cols.append(el);
     }
     el.innerHTML = `${cloche(t.color)}<div class="ped"><span class="num">${t.total ? fix(t.total) : '–'}</span><b>${t.color}</b></div>`;

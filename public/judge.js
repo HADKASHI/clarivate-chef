@@ -1,4 +1,4 @@
-import { app, cloche, esc, live, logo, paint, post } from './common.js';
+import { app, cloche, esc, live, logo, post } from './common.js';
 
 let state, current, busy = false, message = '';
 const picks = new Map(); // scores chosen but not sent yet, by course and team
@@ -23,20 +23,22 @@ async function join(code) {
   }
 }
 
-const waiting = (color, title, line) => `<div class="judge">${logo}<div class="wait">${cloche(color)}<h1>${title}</h1><p class="soft">${line}</p></div></div>`;
+const waiting = (title, line) => `<div class="judge">${logo}<div class="wait">${cloche('')}<h1>${title}</h1><p class="soft">${line}</p></div></div>`;
+
+const dish = (d) => d.name || 'Dish without a name';
 
 function render() {
   const focus = document.activeElement?.dataset?.key;
   const s = state;
   if (s.winners) {
     const names = s.winners.map((w) => esc(w.name)).join(' and ');
-    app.innerHTML = waiting(s.winners[0].color, `${names} ${s.winners.length > 1 ? 'win' : 'wins'}`, 'Thank you for judging Season 3.');
+    app.innerHTML = waiting(`${names} ${s.winners.length > 1 ? 'win' : 'wins'}`, 'Thank you for judging Season 3.');
     return;
   }
   if (!s.course) {
     app.innerHTML = s.finished
-      ? waiting('', 'All votes are in', 'Thank you. The winner will appear here at the reveal.')
-      : waiting('', `Welcome, judge ${s.n}`, 'Voting is closed right now. Keep this page open, and the dishes will appear when it opens.');
+      ? waiting('All votes are in', 'Thank you. The winner will appear here at the reveal.')
+      : waiting(`Welcome, judge ${s.n}`, 'Voting is closed right now. Keep this page open, and the dishes will appear when it opens.');
     return;
   }
   let d = s.dishes.find((x) => x.team === current);
@@ -57,8 +59,8 @@ function render() {
     return `<button data-key="n${i + 1}" data-n="${i + 1}" aria-pressed="${pick === i + 1}" style="--x:${Math.sin(a)};--y:${-Math.cos(a)}">${i + 1}</button>`;
   }).join('');
   app.innerHTML = `<div class="judge">${logo}
-    <div class="pick">${s.dishes.map((x) => `<button data-key="t${x.team}" data-team="${x.team}" style="${paint(x.color)}" aria-label="${x.color}${x.voted ? ', voted' : ''}" aria-pressed="${x === d}">${x.voted ? '✓' : ''}</button>`).join('')}</div>
-    <h1>${esc(d.name || `The ${d.color} dish`)}</h1><p class="soft">${d.color}, ${s.course.name.toLowerCase()}</p>
+    <div class="pick">${s.dishes.map((x) => `<button data-key="t${x.team}" data-team="${x.team}" aria-pressed="${x === d}"><i aria-hidden="true">${x.voted ? '✓' : ''}</i><span>${esc(dish(x))}</span>${x.voted ? '<span class="sr">, voted</span>' : ''}</button>`).join('')}</div>
+    <h1>${esc(dish(d))}</h1><p class="soft">${s.course.name}</p>
     <div class="knob" style="--v:${pick};--r:${pick ? -162 + (pick - 1) * 36 : -180}deg">${numbers}<div class="dial"><span aria-hidden="true">${pick || (d.voted ? '✓' : '?')}</span></div></div>
     <button class="go" data-key="go" id="go" ${busy || (!pick && !saved) || (saved && !next) ? 'disabled' : ''}>${label}</button>
     <p class="${message ? 'error' : 'soft'}" role="status" style="margin-top:12px">${esc(message || note)}</p></div>`;

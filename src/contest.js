@@ -108,7 +108,17 @@ export const startReadyTimers = (timers, now) => timers.map((t) => (t.status ===
 // `now` goes along so a phone with a wrong clock still shows the right time.
 const timersView = (state, now) => ({ now, timers: state.timers.map((t, course) => ({ course, name: COURSES[course], ...readTimer(t, now) })) });
 
-/** For Viewers. Never contains a Dish name, or a Team name that has not been revealed. `big` also hides scores of an open Course. */
+/** Judges go by Dish names alone, so every Dish in a Course needs one of its own. Says what is wrong, or null. */
+export function dishProblem(state, course) {
+  const names = state.teams.map((t) => t.dishes[course]);
+  const missing = names.filter((n) => !n).length;
+  const name = COURSES[course].toLowerCase();
+  if (missing) return `${missing} ${name} ${missing === 1 ? 'dish still needs' : 'dishes still need'} a name. It is all judges see.`;
+  const twice = names.find((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
+  return twice ? `Two ${name} dishes are called “${twice}”. Judges can’t tell them apart.` : null;
+}
+
+/** For Viewers. Never contains a Dish name, a team's id (Judges get it with the Dish name, and together they would tell the color), or a Team name that has not been revealed. `big` also hides scores of an open Course. */
 export function publicView(state, { big = false, now = Date.now() } = {}) {
   const shown = state.frozen ?? freeze(state);
   const teams = state.teams.map((t) => {
@@ -116,9 +126,9 @@ export function publicView(state, { big = false, now = Date.now() } = {}) {
       votes: votesFor(state, t.id, c).length,
       score: big && shown.status[c] !== 'closed' ? null : (shown.scores[`${t.id}:${c}`] ?? null),
     }));
-    return { id: t.id, color: t.color, dishes, total: round(sum(dishes.map((d) => d.score ?? 0))) };
+    return { color: t.color, dishes, total: round(sum(dishes.map((d) => d.score ?? 0))) };
   });
-  teams.sort((a, b) => b.total - a.total || a.id - b.id);
+  teams.sort((a, b) => b.total - a.total || COLORS.indexOf(a.color) - COLORS.indexOf(b.color));
   return {
     courses: courseProgress(state),
     judges: state.judges.length,
@@ -175,9 +185,10 @@ export function judgeView(state, judgeId) {
         ? []
         : state.teams.map((t) => {
             const vote = state.votes.find((v) => v.judge === judgeId && v.team === t.id && v.course === course);
-            return { team: t.id, color: t.color, name: t.dishes[course], voted: !!vote, score: vote && !vote.hidden ? vote.score : null };
-          }),
-    winners: isComplete(state) ? podium(state).at(-1).teams.map((t) => ({ name: t.name, color: t.color })) : null,
+            return { team: t.id, name: t.dishes[course], voted: !!vote, score: vote && !vote.hidden ? vote.score : null };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name)), // by name, so the order says nothing about the teams
+    winners: isComplete(state) ? podium(state).at(-1).teams.map((t) => ({ name: t.name })) : null,
   };
 }
 
@@ -188,6 +199,7 @@ export function adminView(state, { now = Date.now() } = {}) {
     judges: state.judges.map((j) => ({ id: j.id, n: j.n, joined: j.joined, code: j.joined ? null : j.code })),
     courses: courseProgress(state).map((c, i) => ({
       ...c,
+      problem: state.teams.length ? dishProblem(state, i) : null,
       dishes: state.teams.map((t) => ({ color: t.color, votes: votesFor(state, t.id, i).length })),
     })),
     ...timersView(state, now),

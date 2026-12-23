@@ -13,7 +13,8 @@ function courseCard(s, c, i) {
   const open = openCourse(s);
   const why = s.revealed ? 'Undo the reveal to change this.'
     : !s.teams.length || !s.judges.length ? 'Set the teams and judges first.'
-    : open >= 0 && open !== i ? `Close ${s.courses[open].name.toLowerCase()} first.` : '';
+    : open >= 0 && open !== i ? `Close ${s.courses[open].name.toLowerCase()} first.`
+    : c.status !== 'open' && c.problem ? c.problem : '';
   const button = c.status === 'open'
     ? `<button class="go" data-do="close-course" data-course="${i}">Close voting</button>`
     : `<button class="${c.status === 'closed' || why ? 'plain' : 'go'}" data-do="open-course" data-course="${i}" ${why ? 'disabled' : ''}>${c.status === 'closed' ? 'Reopen' : 'Open voting'}</button>${why ? `<span class="soft say">${why}</span>` : ''}`;
@@ -59,7 +60,7 @@ const PAGES = {
     const n = s.teams.length;
     if (!n) return setter('team', 6, 2, 10, 'You can set this once. Each team then gets a random color, and you fill in names and dishes.');
     const pick = (t, i) => `<button data-do="pick-team" data-index="${i}" aria-pressed="${i === s.team}"><span class="d ${todo(t) ? 'mark' : ''}">${cloche(t.color)}</span><span><b>Team ${i + 1}<span class="wide">${t.name ? `, ${esc(t.name)}` : ''}</span></b><small class="wide">${todo(t) || 'Complete'}</small></span></button>`;
-    return `<p class="soft lead">Viewers see only colors. Judges also see dish names, so leave out anything that hints at the cook. Changes save when you leave a field.</p>
+    return `<p class="soft lead">Viewers see only colors. Judges see only dish names, so give every dish its own name and leave out anything that hints at the cook. Changes save when you leave a field.</p>
       <div class="crew"><div class="tlist" style="--m:${n > 5 ? Math.ceil(n / 2) : n}" role="group" aria-label="Choose a team">${s.teams.map(pick).join('')}</div>${teamForm(s, s.team)}</div>`;
   },
 

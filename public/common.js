@@ -7,7 +7,6 @@ export const app = document.getElementById('app');
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const fix = (n) => (n == null ? '–' : n.toFixed(1));
 export const logo = '<img class="logo" src="/logo.png" alt="Clarivate Chef, season 3" width="900" height="554">';
-export const paint = (color) => `--c:${PAINT[color][0]};--i:${PAINT[color][1]}`;
 
 export const dome = (c) =>
   `<path class="shell" d="M14 62C14 30 34 17 60 17s46 13 46 45z" fill="${c}"/><path d="M78 20c19 6 28 20 28 42H86c3-18 0-32-8-42z" fill="#0004"/><path d="M26 54c1-15 9-24 20-28" stroke="#fffb" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="60" cy="12" r="6" fill="#f0b36a"/>`;
