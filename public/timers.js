@@ -51,6 +51,16 @@ export function clock(ms) {
 /** The same, with every character in its own cell so the digits never shift. */
 export const cells = (ms) => [...clock(ms)].map((c) => `<i${c === ':' ? ' class="colon"' : ''}>${c}</i>`).join('');
 
+/** Seconds from what was typed as minutes and seconds, or a sentence saying what is wrong with it. */
+export function parseTime(minutes, secs) {
+  const [m, s] = [minutes, secs].map((text) => text.trim() || '0');
+  if (!/^\d+$/.test(m + s)) return 'Use numbers only.';
+  if (Number(s) > 59) return 'Seconds go up to 59.';
+  const total = Number(m) * 60 + Number(s);
+  if (total > 5 * 3600) return 'Set 5 hours at most.';
+  return total || 'Set at least 1 second.';
+}
+
 export const STATUS = { ready: 'Ready', running: 'Running', paused: 'Paused', done: 'Finished' };
 
 /** Pages redraw several times a second; this touches the page only when something changed. */
