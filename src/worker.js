@@ -1,16 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
-import { COLORS, COURSES, adminView, freeze, judgeView, podium, publicView } from './contest.js';
+import {
+  COLORS, COURSES, Refused, addTime, adminView, defaultTimers, freeze, judgeView, pauseTimer, podium, publicView, refuse, resetTimer,
+  setTimer, startReadyTimers, startTimer,
+} from './contest.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const DRUMROLL = 3000; // ms between the Admin's click and the name leaving the server
 const MIN_TEAMS = 2;
 const MAX_JUDGES = 40;
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
-
-class Refused extends Error {}
-const refuse = (message) => {
-  throw new Refused(message);
-};
 
 export default {
   async fetch(request, env) {
@@ -78,6 +76,7 @@ export class Contest extends DurableObject {
       frozen: this.meta('frozen', null),
       holding: !!this.drumroll,
       revealed: Number(this.meta('revealed', 0)),
+      timers: this.meta('timers', defaultTimers()), // a contest from before there were timers has none stored
     });
   }
 
@@ -147,6 +146,12 @@ export class Contest extends DurableObject {
     this.sql.exec('INSERT OR REPLACE INTO votes VALUES (?, ?, ?, ?, 0)', judge.id, Number(team), course, score);
   }
 
+  /** Replaces one Course's timer with what `change` makes of it. */
+  changeTimer(course, change) {
+    if (!Number.isInteger(course) || !COURSES[course]) refuse('Unknown course.');
+    this.setMeta('timers', this.state().timers.map((t, c) => (c === course ? change(t) : t)));
+  }
+
   actions = {
     // The numbers of teams and judges are set once. Only "Start over" allows setting them again.
     'set-teams': ({ count }) => {
@@ -195,6 +200,13 @@ export class Contest extends DurableObject {
       status[course] = 'closed';
       this.setMeta('status', status);
     },
+    // Timers run apart from voting: neither starts or stops the other.
+    'set-timer': ({ course, seconds }) => this.changeTimer(course, (t) => setTimer(t, seconds, Date.now())),
+    'start-timer': ({ course }) => this.changeTimer(course, (t) => startTimer(t, Date.now())),
+    'pause-timer': ({ course }) => this.changeTimer(course, (t) => pauseTimer(t, Date.now())),
+    'add-time': ({ course, seconds }) => this.changeTimer(course, (t) => addTime(t, seconds, Date.now())),
+    'reset-timer': ({ course }) => this.changeTimer(course, resetTimer),
+    'start-all-timers': () => this.setMeta('timers', startReadyTimers(this.state().timers, Date.now())),
     freeze: ({ on }) => this.setMeta('frozen', on ? freeze(this.state()) : null),
     // One place per click. The step is sent along so a double click cannot reveal two places.
     reveal: ({ step }) => {
@@ -216,8 +228,10 @@ export class Contest extends DurableObject {
     },
     'clear-votes': ({ confirm }) => {
       if (confirm !== 'CLEAR') refuse('Type CLEAR to confirm.');
+      const { timers } = this.state();
       this.sql.exec('DELETE FROM votes');
       this.sql.exec('DELETE FROM meta');
+      this.setMeta('timers', timers.map(resetTimer)); // ready again, at the lengths the Admin chose
     },
     'start-over': ({ confirm }) => {
       if (confirm !== 'START OVER') refuse('Type START OVER to confirm.');

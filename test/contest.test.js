@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adminView, freeze, judgeView, podium, publicView } from '../src/contest.js';
+import {
+  addTime, adminView, defaultTimers, freeze, judgeView, pauseTimer, podium, publicView, readTimer, resetTimer, setTimer, startReadyTimers,
+  startTimer,
+} from '../src/contest.js';
+import { clock, lineUp } from '../public/timers.js';
 
 const make = (over = {}) => ({
   teams: [
@@ -12,6 +16,7 @@ const make = (over = {}) => ({
   status: ['closed', 'closed', 'closed'],
   frozen: null,
   revealed: 0,
+  timers: defaultTimers(),
   ...over,
 });
 /** scores[team][course] = list of scores, one per judge */
@@ -95,4 +100,89 @@ test('tied teams share a place on the podium', () => {
   assert.deepEqual(places(9, 9, 5), [[3, 1], [1, 2]]);
   assert.deepEqual(places(9, 5, 5), [[2, 2], [1, 1]]);
   assert.deepEqual(places(5, 5, 5), [[1, 3]]);
+});
+
+const [twenty] = defaultTimers();
+const NOW = 1e12;
+const at = (t, seconds) => readTimer(t, NOW + seconds * 1000);
+
+test('timers start at 20, 45 and 30 minutes, and count down without anything ticking', () => {
+  assert.deepEqual(defaultTimers().map((t) => [t.status, t.duration]), [['ready', 1200], ['ready', 2700], ['ready', 1800]]);
+  const t = startTimer(twenty, NOW);
+  assert.deepEqual([at(t, 60).status, at(t, 60).left], ['running', 1140000]);
+  assert.deepEqual([at(t, 1200).status, at(t, 1200).left, at(t, 9999).left], ['done', 0, 0]);
+  assert.equal(startTimer(t, NOW + 5000), t, 'starting twice changes nothing');
+  assert.throws(() => startTimer(t, NOW + 1200000), /Reset/);
+});
+
+test('a paused timer keeps its time until it resumes', () => {
+  const t = pauseTimer(startTimer(twenty, NOW), NOW + 60500);
+  assert.deepEqual([at(t, 9999).status, at(t, 9999).left], ['paused', 1139500]);
+  assert.equal(startTimer(t, NOW + 500000).endsAt, NOW + 500000 + 1139500);
+  assert.equal(pauseTimer(twenty, NOW), twenty);
+});
+
+test('setting a timer changes the time left while it runs or waits, and the length otherwise', () => {
+  const run = setTimer(startTimer(twenty, NOW), 90, NOW + 1000);
+  assert.deepEqual([run.status, run.duration, run.endsAt], ['running', 1200, NOW + 91000]);
+  const pause = setTimer(pauseTimer(run, NOW + 1000), 30, NOW);
+  assert.deepEqual([pause.status, pause.duration, pause.left], ['paused', 1200, 30000]);
+  for (const t of [twenty, startTimer(twenty, NOW - 1200000)]) {
+    assert.deepEqual(setTimer(t, 90, NOW), { duration: 90, status: 'ready', endsAt: null, left: 90000 });
+  }
+  for (const bad of [0, -5, 1.5, 18001, '60', null, undefined, NaN]) assert.throws(() => setTimer(twenty, bad, NOW), /between/);
+  assert.equal(setTimer(twenty, 18000, NOW).duration, 18000);
+});
+
+test('a minute more or less never ends a timer, and brings a finished one back', () => {
+  assert.equal(addTime(twenty, 60, NOW).duration, 1260);
+  assert.equal(addTime(setTimer(twenty, 30, NOW), -60, NOW).duration, 1);
+  const run = startTimer(twenty, NOW);
+  assert.equal(addTime(run, -60, NOW).endsAt, NOW + 1140000);
+  assert.equal(addTime(run, -60, NOW + 1170000).endsAt, NOW + 1171000);
+  assert.equal(addTime(pauseTimer(run, NOW), 60, NOW).left, 1260000);
+  const done = NOW + 1300000;
+  assert.deepEqual([addTime(run, 60, done).status, addTime(run, 60, done).endsAt], ['running', done + 60000]);
+  assert.throws(() => addTime(run, -60, done), /finished/);
+  assert.equal(addTime(setTimer(twenty, 18000, NOW), 60, NOW).duration, 18000, 'five hours is the most');
+  for (const bad of [0, 30, 120, '60', undefined]) assert.throws(() => addTime(run, bad, NOW), /one minute/);
+});
+
+test('a reset returns to the length, and starting all leaves the others alone', () => {
+  assert.deepEqual(resetTimer(setTimer(startTimer(twenty, NOW), 5, NOW)), twenty);
+  const [a, b, c] = defaultTimers();
+  const all = startReadyTimers([startTimer(a, NOW - 5000), b, pauseTimer(startTimer(c, NOW), NOW)], NOW);
+  assert.deepEqual(all.map((t) => [t.status, t.endsAt]), [['running', NOW + 1195000], ['running', NOW + 2700000], ['paused', null]]);
+});
+
+test('viewers and the admin get the timers with the server time, judges do not', () => {
+  const s = make({ timers: [startTimer(twenty, NOW), ...defaultTimers().slice(1)] });
+  for (const view of [publicView(s, { now: NOW + 1000 }), publicView(s, { big: true, now: NOW + 1000 }), adminView(s, { now: NOW + 1000 })]) {
+    assert.equal(view.now, NOW + 1000);
+    assert.deepEqual(view.timers[0], { course: 0, name: 'Appetizer', duration: 1200, status: 'running', endsAt: NOW + 1200000, left: 1199000 });
+  }
+  assert.equal(judgeView(s, 1).timers, undefined);
+});
+
+test('the big spot goes to the upcoming timer', () => {
+  const timers = (...list) => list.map((t, course) => ({ course, ...t }));
+  const [run, pause, wait] = [(end) => ({ status: 'running', endsAt: end }), (left) => ({ status: 'paused', left }), { status: 'ready', left: 9 }];
+  const first = (list, now) => {
+    const [t] = lineUp(list, now);
+    return [t.course, !!t.calling];
+  };
+  assert.deepEqual(lineUp(timers(run(90000), run(60000), wait), 0).map((t) => t.course), [1, 0, 2]);
+  assert.deepEqual(lineUp(timers(wait, pause(5000), pause(4000)), 0).map((t) => t.course), [2, 1, 0]);
+  assert.deepEqual(first(timers(run(1000), run(60000), wait), 1000), [0, true], 'a finished timer says so');
+  assert.deepEqual(first(timers(run(1000), run(60000), wait), 7000), [1, false], 'for six seconds');
+  assert.deepEqual(first(timers(run(1000), run(14000), wait), 3999), [0, true]);
+  assert.deepEqual(first(timers(run(1000), run(14000), wait), 4000), [1, false], 'but not into the last ten seconds of another');
+  assert.deepEqual(first(timers(run(1000), run(3000), wait), 3000), [1, true]);
+  assert.deepEqual(first(timers(run(1000), run(3000), wait), 9000), [2, false], 'nor again afterwards');
+  const together = timers(run(1000), run(1000), run(1000));
+  assert.deepEqual([1000, 7000, 13000].map((now) => first(together, now)), [[0, true], [1, true], [2, true]], 'ties take turns');
+});
+
+test('times read as m:ss, and h:mm:ss from an hour', () => {
+  assert.deepEqual([0, 1, 9000, 75000, 3599001, 18000000].map(clock), ['0:00', '0:01', '0:09', '1:15', '1:00:00', '5:00:00']);
 });

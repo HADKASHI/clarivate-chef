@@ -26,6 +26,10 @@ The end of the contest, when the Admin makes the Podium public one place at a ti
 **Podium**:
 The three best places by Team Total. Tied Teams share a place.
 
+**Timer**:
+The time Teams have to cook for one Course, counting down. It is ready, running, paused or finished, and does not open or close the Course.
+_Avoid_: Clock, deadline
+
 **Dish Score**:
 The average of the Votes a Dish received. Never shown to Judges, and shown to Viewers only once the Dish has at least 3 Votes.
 

@@ -8,11 +8,18 @@
 //   frozen: null | { scores: { 'team:course': number | null }, status: [...] },
 //   holding: boolean, true while the dome still covers the newest place: nobody gets its name or color yet
 //   revealed: 0 | 1 | 2 | 3, how many places of the podium have been revealed, last place first
+//   timers: [{ duration, status: 'ready' | 'running' | 'paused', endsAt, left }, x3], see below
 // }
 
 export const COURSES = ['Appetizer', 'Main course', 'Dessert'];
 export const COLORS = ['Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Orange', 'Pink', 'Teal', 'White', 'Brown'];
 export const MIN_VOTES_WHILE_OPEN = 3;
+
+/** Thrown when a change breaks a rule. The message is shown to whoever asked for it. */
+export class Refused extends Error {}
+export const refuse = (message) => {
+  throw new Refused(message);
+};
 
 const MAIN = 1;
 const round = (n) => Math.round(n * 1e9) / 1e9; // for totals, so equal ones compare as equal. Never round before adding.
@@ -45,8 +52,64 @@ const courseProgress = (state) =>
     expected: state.teams.length * state.judges.length,
   }));
 
+// ---- timers, one per Course ----
+// A running timer has `endsAt` (ms since 1970) and the others `left` (ms), so nothing has to tick here: it is
+// done once `endsAt` has passed. `duration` is the length in seconds, which a reset returns to.
+const MINUTE = 60;
+const LONGEST = 5 * 60 * MINUTE;
+
+const ready = (duration) => ({ duration, status: 'ready', endsAt: null, left: duration * 1000 });
+const running = (t, left, now) => ({ ...t, status: 'running', endsAt: now + left, left: null });
+const paused = (t, left) => ({ ...t, status: 'paused', endsAt: null, left });
+
+export const defaultTimers = () => [20, 45, 30].map((minutes) => ready(minutes * MINUTE));
+
+/** The timer as it is at `now`: with the time left filled in, and `done` when it has run out. */
+export function readTimer(t, now) {
+  if (t.status !== 'running') return t;
+  const left = Math.max(0, t.endsAt - now);
+  return { ...t, status: left ? 'running' : 'done', left };
+}
+
+/** Changes the time left of a running or paused timer, and the length of a ready or finished one. */
+export function setTimer(t, seconds, now) {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > LONGEST) refuse('Set a time between 1 second and 5 hours.');
+  const { status } = readTimer(t, now);
+  if (status === 'running') return running(t, seconds * 1000, now);
+  return status === 'paused' ? paused(t, seconds * 1000) : ready(seconds);
+}
+
+/** Starts or resumes. */
+export function startTimer(t, now) {
+  const { status, left } = readTimer(t, now);
+  if (status === 'done') refuse('Reset this timer first.');
+  return status === 'running' ? t : running(t, left, now);
+}
+
+export function pauseTimer(t, now) {
+  const { status, left } = readTimer(t, now);
+  return status === 'running' ? paused(t, left) : t;
+}
+
+/** One minute more or less. Never ends a timer, and a finished one runs again for the extra minute. */
+export function addTime(t, seconds, now) {
+  if (seconds !== MINUTE && seconds !== -MINUTE) refuse('Add or take off one minute at a time.');
+  const { status, left } = readTimer(t, now);
+  if (status === 'done' && seconds < 0) refuse('This timer has finished.');
+  const next = Math.min(LONGEST * 1000, Math.max(1000, left + seconds * 1000));
+  if (status === 'ready') return ready(next / 1000);
+  return status === 'paused' ? paused(t, next) : running(t, next, now);
+}
+
+export const resetTimer = (t) => ready(t.duration);
+
+export const startReadyTimers = (timers, now) => timers.map((t) => (t.status === 'ready' ? startTimer(t, now) : t));
+
+// `now` goes along so a phone with a wrong clock still shows the right time.
+const timersView = (state, now) => ({ now, timers: state.timers.map((t, course) => ({ course, name: COURSES[course], ...readTimer(t, now) })) });
+
 /** For Viewers. Never contains a Dish name, or a Team name that has not been revealed. `big` also hides scores of an open Course. */
-export function publicView(state, { big = false } = {}) {
+export function publicView(state, { big = false, now = Date.now() } = {}) {
   const shown = state.frozen ?? freeze(state);
   const teams = state.teams.map((t) => {
     const dishes = t.dishes.map((_, c) => ({
@@ -61,6 +124,7 @@ export function publicView(state, { big = false } = {}) {
     judges: state.judges.length,
     frozen: !!state.frozen,
     teams,
+    ...timersView(state, now),
     result: reveal(state),
   };
 }
@@ -118,7 +182,7 @@ export function judgeView(state, judgeId) {
 }
 
 /** For the Admin: everything needed to run the event, but no Votes. A Judge's code disappears once they join. */
-export function adminView(state) {
+export function adminView(state, { now = Date.now() } = {}) {
   return {
     teams: state.teams,
     judges: state.judges.map((j) => ({ id: j.id, n: j.n, joined: j.joined, code: j.joined ? null : j.code })),
@@ -126,6 +190,7 @@ export function adminView(state) {
       ...c,
       dishes: state.teams.map((t) => ({ color: t.color, votes: votesFor(state, t.id, i).length })),
     })),
+    ...timersView(state, now),
     colors: COLORS,
     frozen: !!state.frozen,
     revealed: state.revealed,

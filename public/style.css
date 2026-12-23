@@ -47,19 +47,70 @@ button{border:0;background:none;cursor:pointer;min-height:44px}
 .courses h2 small{font:600 14px Figtree,sans-serif;color:#ffb27c}
 .dish{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;padding:9px 0;overflow-wrap:anywhere}
 .dish .num{font-size:25px}.dish small{font-size:14px;color:var(--soft)}
-/* big screen: one view, no scrolling */
-.big #app{height:100vh;display:flex;flex-direction:column}
-.big .stage{flex:1;height:auto}
-.big{--u:min(1vw,1.7vh)}
-.big .top{padding-top:2vh;flex-wrap:nowrap}.big .top>div:first-child{flex:1}.big .top .logo{width:min(17vw,30vh)}
-.big .top h1{font-size:clamp(28px,calc(var(--u)*4.6),84px)}.big .top p{font-size:clamp(16px,calc(var(--u)*1.8),30px)}
-.big .stage>.fire{height:min(90px,14vh)}
-.big .ped .num{font-size:calc(var(--u)*4.4)}.big .ped b{font-size:max(13px,calc(var(--u)*1.9))}
-.big .cols{--floor:calc(min(90px,14vh) + var(--u)*14.5 + 12px);max-width:1700px}
-.big .col{max-width:16vw}.big .col svg{width:min(100%,calc(var(--u)*9));max-width:none}
-@media(max-width:760px){.big .top{flex-wrap:wrap}.big .top>div:first-child{flex:1 0 100%}}
 .join{display:flex;align-items:center;gap:14px;font-size:18px;max-width:270px}
 .join svg,.qr svg{display:block;background:#fff;border-radius:8px}.join svg{width:104px;height:104px;flex:none}
+@media(max-width:760px){.top{flex-wrap:nowrap}.top>div:first-child{flex:1}.top .logo{width:110px}.big .top{flex-wrap:wrap}.big .top>div:first-child{flex:1 0 100%}}
+
+/* the pass: course timers above the scoreboard, or beside it on a wide screen */
+.show{--clock:min(250px,64vw);--lamp:66px;--steel:12px;--little:48px;--gap:16px;--name:34px;--note:17px;--time:22px;--small:14px}
+.pass{position:relative;overflow:hidden;display:flex;flex-direction:column;background:radial-gradient(75% 52% at 50% 34%,#a8401f 0,#6a231b 45%,#2b121800 100%),linear-gradient(#0000001f 2px,#0000 2px) 0 0/100% 34px,linear-gradient(90deg,#0000001f 2px,#0000 2px) 0 0/68px 34px,var(--panel)}
+.sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.scene{position:relative;flex:1;padding-top:var(--lamp);display:grid;place-items:end center}
+.lamp{position:absolute;top:0;left:50%;translate:-50%;height:calc(var(--lamp) + 6px);z-index:2}
+.cone{position:absolute;inset:calc(var(--lamp) - 2px) calc(50% - var(--clock)*.75) 0;background:linear-gradient(#ffd9a0b0,#ffb27c26);clip-path:polygon(36% 0,64% 0,100% 100%,0 100%)}
+.glow{position:absolute;inset:0;background:radial-gradient(70% 70% at 50% 60%,#ff5a26 0,#d4331c80 50%,#d4331c00 100%);opacity:0;transition:opacity .8s}
+.pass[data-heat="1"] .glow{opacity:.55}.pass[data-heat="2"] .glow{opacity:1}
+.steel{flex:none;height:var(--steel);background:linear-gradient(#f3eeec,#bdb6b6 30%,#87828a 75%,#4c474f);position:relative;z-index:1}
+.clock{position:relative;z-index:3;transform-origin:0 0}
+.spot .clock{width:var(--clock)}.slot .clock{width:var(--little)}
+.clock svg{display:block;width:100%;height:auto;overflow:visible}
+.clock .ring{transform-origin:100px 100px;transition:transform .7s cubic-bezier(.3,.9,.3,1)}
+.clock .arc{transition:stroke-dasharray .7s cubic-bezier(.3,.9,.3,1)}
+.clock .face{fill:#26121a;transition:fill .3s}
+.clock .scale{font:600 11.5px Figtree,sans-serif;fill:#3a0e0c;text-anchor:middle}
+.clock .reading{font-family:Figtree,sans-serif;font-weight:700;fill:#fff3e2;text-anchor:middle}
+.clock .words{font:400 36px Marcellus,serif}
+.clock .mark{display:none;fill:none;stroke:#fff3e2;stroke-width:15;stroke-linecap:round;stroke-linejoin:round}
+.slot .reading,.slot .scale text{display:none}
+.slot .paused .if-paused,.slot .done .if-done{display:block}
+.spot .hot .face{fill:#b3211a}
+.spot .last .face,.spot .calling .face{fill:#ffb648}.spot .last .reading,.spot .calling .reading{fill:#3a0e0c}
+.spot .last.running .body{animation:beat 1s infinite;transform-origin:50% 92%}
+.spot .calling .body{animation:shake .22s 14;transform-origin:50% 96%}
+@keyframes beat{0%{transform:scale(1.045)}35%{transform:none}}
+@keyframes shake{25%{transform:rotate(-1.8deg)}75%{transform:rotate(1.8deg)}}
+.ticket{background:#ffe9cf;color:#3a0e0c;text-align:center;font-weight:600;line-height:1.15;border-radius:0 0 6px 6px}
+.ticket b{display:block;font:400 1em/1.2 Marcellus,serif}
+.upcoming{flex:none;align-self:center;min-width:calc(var(--clock)*.94);padding:.25em 1.5em .45em;font-size:var(--note)}
+.upcoming b{font-size:var(--name)}
+.shelf{flex:none;display:flex;justify-content:center;gap:clamp(5px,.7vw,14px);padding:var(--gap) 12px}
+.slot{flex:1;max-width:calc(var(--time)*7.2);display:flex;flex-direction:column;align-items:center}
+.slot .steel{width:calc(100% + 16px);height:6px}
+.slot .ticket{width:100%;padding:5px 2px 7px;font-size:var(--small)}
+.slot .ticket b{font-size:calc(var(--time)*.72);line-height:1.15}
+.time i{font-style:normal;width:.6em;text-align:center}.time i.colon{width:.3em}
+.slot .time{display:flex;justify-content:center;font-weight:700;font-size:var(--time);line-height:1.12}
+.slot .long{font-size:calc(var(--time)*.8);line-height:1.4}
+.slot.hot .ticket{background:#b3211a;color:#fff}
+/* --v is a hundredth of the height. On the big screen nothing may scroll; on "/" the courses below peek out. */
+@media(min-width:800px) and (min-aspect-ratio:6/5) and (min-height:440px){
+  .show{--v:.92vh;--u:min(1vw,var(--v)*1.7);--flames:min(90px,var(--v)*14);--clock:min(var(--v)*47,33vw);--lamp:calc(var(--v)*11);--steel:calc(var(--v)*1.5);--little:min(var(--v)*9,6.4vw);--gap:calc(var(--v)*1.6);--name:min(var(--v)*6,4.4vw);--note:max(14px,var(--v)*2.3);--time:min(var(--v)*4.4,2.35vw);--small:max(13px,var(--v)*1.8);
+    display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);height:calc(var(--v)*100);overflow:hidden}
+  .big .show{--v:1vh}
+  .scores{order:-1;display:flex;flex-direction:column;min-height:0}
+  .pass{z-index:3;box-shadow:-10px 0 30px #0008}
+  .pass::before{content:"";position:absolute;z-index:4;inset:0 auto 0 0;width:max(6px,.6vw);background:linear-gradient(90deg,#4c474f,#d8d3d2 45%,#77737a)}
+  .scores .top,.big .scores .top{flex-wrap:nowrap;gap:1.8vw;padding:calc(var(--v)*2.6) 2.4vw calc(var(--v)*1.4)}.scores .top>div:first-child{flex:1}
+  .scores h1{font-size:clamp(26px,var(--u)*3.6,70px)}.scores .top p{font-size:clamp(15px,var(--u)*1.5,27px)}
+  .scores .logo{width:min(11.5vw,var(--v)*20)}
+  .join{flex:none;gap:.8vw;font-size:clamp(14px,.95vw,19px);line-height:1.25;width:min(16vw,300px);max-width:none}.join svg{width:min(6.4vw,11.4vh);height:auto}
+  .scores .stage{flex:1;height:auto}.stage>.fire{height:var(--flames)}
+  .cols{--floor:calc(var(--flames) + var(--u)*14.5 + 12px);max-width:1700px;padding:0 1.6vw;gap:.9vw}
+  .cols.many{gap:.4vw}
+  .col{max-width:16vw}.col svg{width:min(100%,var(--u)*9)}
+  .ped .num{font-size:calc(var(--u)*4.2)}.ped b{font-size:max(14px,var(--u)*1.8)}
+  .many .ped .num{font-size:min(var(--u)*4.2,2.4vw)}.many .ped b{font-size:max(13px,min(var(--u)*1.8,1.4vw))}
+}
 
 /* reveal */
 .win{min-height:100vh;overflow:hidden;text-align:center;padding:24px 16px 60px;background:radial-gradient(70% 60% at 50% 50%,#c23a1c,#701a1f 45%,var(--ground) 85%)}
@@ -125,6 +176,27 @@ input,select{width:100%;min-height:46px;padding:8px 12px;border-radius:10px;bord
 .code{font:700 20px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em}
 .count{width:90px}
 .team h3{margin-bottom:10px}
+/* one row per timer: name, time, buttons */
+.timers .head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.timers .head .go{flex:none;padding:8px 22px;font-size:16px}
+.timer{display:grid;grid-template:"about time acts"/minmax(150px,1fr) 150px 440px;gap:6px 16px;align-items:center;border-top:1px solid #7b3a2c80;padding:9px 0;min-height:71px}
+.timer:last-child{padding-bottom:0;min-height:62px}
+.about{grid-area:about}.about b{display:block;font-size:18px;line-height:1.25}.about span{font-size:14px;color:var(--soft)}
+.timer .time{grid-area:time;display:flex;align-items:center;justify-content:flex-end;min-height:52px;padding:2px 12px;border-radius:10px;border:1.5px solid var(--line);background:#14070b;font-weight:700;font-size:28px;line-height:1}
+.timer .time:hover{border-color:var(--gold)}
+.timer.hot .time{color:#ffd27a}.timer.last .time{background:#ffb648;color:#3a0e0c}
+.acts{grid-area:acts;display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;gap:8px}
+.acts button{padding:8px 4px;font-size:16px;white-space:nowrap}
+.sure,.edit{grid-area:acts;display:flex;align-items:center;gap:8px}.timer .go{padding:8px 22px;font-size:16px}.timer .acts .go{padding:8px 4px}
+.sure p{flex:1;font-weight:600}
+.edit{flex-wrap:wrap}
+.edit label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--soft)}
+.edit input{width:76px;min-height:52px;padding:4px 8px;border-color:var(--gold);font-weight:700;font-size:26px;text-align:center;color:var(--ink)}
+.edit .error{flex:1 0 100%;min-height:0;margin:0}.edit .error:empty{display:none}
+@media(max-width:860px){
+  .timer{grid-template:"about time" "acts acts"/1fr auto;gap:10px;padding:14px 0}
+  .timer .time{width:138px}
+}
+@media(max-width:480px){.edit label{flex-direction:column-reverse;align-items:flex-start;gap:2px}.edit{align-items:flex-end}.edit input{width:70px}.edit .plain{padding-inline:14px}}
 .link{overflow-wrap:anywhere;font-weight:600;color:var(--gold)}
 dialog{border:0;border-radius:16px;background:var(--panel);color:var(--ink);padding:24px;width:min(440px,calc(100% - 32px))}
 dialog::backdrop{background:#000a}

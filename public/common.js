@@ -65,8 +65,9 @@ export function live(view, { onState, onDenied }) {
     if (Date.now() - lastHeard > 45000) again();
     else socket.send('ping');
   }, 20000);
+  // A sleeping phone's clock may stand still, so ask for the current state again; the timers depend on it.
   const wake = () => {
-    if (!document.hidden && (socket.readyState > 1 || Date.now() - lastHeard > 25000)) again();
+    if (!document.hidden && (socket.readyState > 1 || Date.now() - lastHeard > 2000)) again();
   };
   document.addEventListener('visibilitychange', wake);
   open();

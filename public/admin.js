@@ -1,10 +1,11 @@
 import { app, cloche, esc, live, logo, post } from './common.js';
 import { qrcode } from './qrcode.mjs';
+import { timersCard } from './timers-admin.js';
 
 const COURSES = ['Appetizer', 'Main course', 'Dessert'];
 const $ = (id) => document.getElementById(id);
 const PLACE = { 1: 'the winner', 2: 'second place', 3: 'third place' };
-let state, lifting;
+let state, lifting, updateTimers;
 
 function login() {
   app.innerHTML = `<form class="login">${logo}<h1>Kitchen office</h1><label for="password">Admin password</label>
@@ -59,14 +60,14 @@ const qr = (text) => {
 function build() {
   const link = (path, title, line) => `<div class="card"><h3>${title}</h3><p class="soft">${line}</p>${qr(location.origin + path)}<a class="link" href="${path || '/'}" target="_blank" rel="noopener">${location.host}${path}</a></div>`;
   app.innerHTML = `<div class="desk"><header><h1>Run the show</h1>${logo}</header>
-    <div id="courses" class="grid"></div><div id="finale" class="grid"></div>
+    <div id="timers"></div><div id="courses" class="grid"></div><div id="finale" class="grid"></div>
     <section><h2>Teams and dishes</h2><p class="soft">Viewers see only colors and scores. Judges also see dish names, so leave out anything that hints at the cook. Team names stay with you until the reveal. Changes save when you leave a field.</p>
       <div class="row" id="set-teams"><label for="team-count">How many teams?</label><input id="team-count" class="count" type="number" min="2" max="10" value="6"><button class="go" data-do="set-teams">Set teams</button></div><div id="teams" class="grid"></div></section>
     <section class="cards"><h2>Judges</h2><p class="soft">Each judge scans one card. Shuffle the printed cards and let judges draw one, so even you don't know who has which. A card's code disappears from here once it's used.</p>
       <div class="row" id="set-judges"><label for="judge-count">How many judges?</label><input id="judge-count" class="count" type="number" min="1" max="40" value="5"><button class="go" data-do="set-judges">Set judges</button></div>
       <div class="row" id="print" hidden><button class="plain" data-do="print">Print cards</button></div><div id="judges" class="seats"></div></section>
     <section><h2>Links to share</h2><div class="grid">${link('', 'Viewers', 'For everyone. Live scores and the reveal.')}${link('/screen', 'Big screen', 'For the projector. Hides a course until its voting closes.')}</div></section>
-    <section><h2>Reset</h2><div class="grid"><div class="card"><h3>Clear votes</h3><p class="soft">Use this after testing. Deletes all votes, closes every course and undoes the reveal. Teams, dishes and judge cards stay.</p><div class="row"><button class="plain" data-do="clear-votes">Clear votes</button></div></div>
+    <section><h2>Reset</h2><div class="grid"><div class="card"><h3>Clear votes</h3><p class="soft">Use this after testing. Deletes all votes, closes every course and undoes the reveal. Timers go back to ready. Teams, dishes and judge cards stay.</p><div class="row"><button class="plain" data-do="clear-votes">Clear votes</button></div></div>
       <div class="card"><h3>Start over</h3><p class="soft">Deletes everything, including teams and judge cards. Printed cards stop working.</p><div class="row"><button class="plain" data-do="start-over">Start over</button></div></div></div></section>
     </div><dialog id="ask"></dialog><div id="toast" role="status" hidden></div>`;
 }
@@ -131,10 +132,12 @@ function render() {
     for (const k in drawn) delete drawn[k];
     build();
     $('teams').addEventListener('focusout', () => setTimeout(render, 400));
+    updateTimers = timersCard($('timers'), act);
   }
   $('set-teams').hidden = state.teams.length > 0;
   $('set-judges').hidden = state.judges.length > 0;
   $('print').hidden = !state.judges.some((j) => !j.joined);
+  updateTimers(state);
   draw('courses', courseCards(state));
   draw('finale', finaleCards(state));
   draw('teams', state.teams.map((t, i) => teamCard(t, i, state)).join(''));

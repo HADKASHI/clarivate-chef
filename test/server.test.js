@@ -12,7 +12,7 @@ const PASSWORD = 'a-long-test-password';
 const data = mkdtempSync(join(tmpdir(), 'chef-'));
 let server;
 
-before(async () => {
+async function start() {
   server = spawn('npx', ['wrangler', 'dev', '--port', PORT, '--persist-to', data, '--var', `ADMIN_PASSWORD:${PASSWORD}`], {
     detached: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
@@ -21,9 +21,16 @@ before(async () => {
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error('wrangler dev did not start');
-});
-after(() => {
+}
+async function stop() {
+  const gone = new Promise((r) => server.once('exit', r));
   process.kill(-server.pid);
+  await gone;
+  for (let i = 0; i < 50 && (await fetch(BASE).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 100));
+}
+before(start);
+after(async () => {
+  await stop();
   rmSync(data, { recursive: true, force: true });
 });
 
@@ -125,6 +132,59 @@ test('a whole contest', async () => {
   await run('start-over', { confirm: 'START OVER' });
   assert.equal(await look('judge', fresh), 4001);
   assert.equal((await look('public')).teams.length, 0);
+});
+
+test('timers', async () => {
+  const { cookie: admin } = await post('admin/login', { password: PASSWORD });
+  const run = (action, body) => post(`admin/${action}`, body, admin);
+  const refused = async (action, body) => assert.equal((await run(action, body)).status, 400, `${action} ${JSON.stringify(body)}`);
+  const timers = async (view = 'public') => (await look(view, view === 'admin' ? admin : '')).timers;
+  const statuses = async () => (await timers()).map((t) => t.status);
+  await run('start-over', { confirm: 'START OVER' });
+  await run('set-teams', { count: 2 });
+  await run('set-judges', { count: 1 });
+  await run('open-course', { course: 0 });
+
+  // Nothing about timers is stored yet, as in a contest from before there were any.
+  assert.deepEqual((await timers()).map((t) => [t.name, t.duration, t.status]), [['Appetizer', 1200, 'ready'], ['Main course', 2700, 'ready'], ['Dessert', 1800, 'ready']]);
+  for (const view of ['big', 'admin']) assert.deepEqual(await timers(view), await timers());
+  for (const action of ['set-timer', 'start-timer', 'pause-timer', 'add-time', 'reset-timer', 'start-all-timers']) {
+    assert.equal((await post(`admin/${action}`, { course: 0, seconds: 60 })).status, 401);
+  }
+  for (const course of [3, -1, 0.5, '0', null, undefined]) await refused('start-timer', { course });
+  for (const seconds of [0, 18001, 1.5, '60', null]) await refused('set-timer', { course: 0, seconds });
+  for (const seconds of [30, -120, undefined]) await refused('add-time', { course: 0, seconds });
+
+  await run('set-timer', { course: 0, seconds: 1 });
+  await run('set-timer', { course: 2, seconds: 600 });
+  await run('start-timer', { course: 0 });
+  await run('start-timer', { course: 1 });
+  let seen = await look('public');
+  assert.ok(Math.abs(seen.now - Date.now()) < 1000);
+  assert.ok(Math.abs(seen.timers[1].endsAt - seen.now - 2700000) < 1000);
+  await new Promise((r) => setTimeout(r, 1100));
+  const later = await look('public');
+  assert.ok(later.now > seen.now + 1000, 'the time sent on connecting is the present one');
+  assert.deepEqual(await statuses(), ['done', 'running', 'ready']);
+  assert.equal(later.courses[0].status, 'open', 'a timer does not close the voting');
+  await refused('start-timer', { course: 0 });
+  await refused('add-time', { course: 0, seconds: -60 });
+  await run('add-time', { course: 0, seconds: 60 });
+  await run('pause-timer', { course: 1 });
+  await run('start-all-timers', {});
+  assert.deepEqual(await statuses(), ['running', 'paused', 'running']);
+
+  seen = await timers();
+  await stop();
+  await start();
+  const kept = await timers();
+  assert.deepEqual(kept.map((t) => t.endsAt), seen.map((t) => t.endsAt), 'timers survive a restart');
+  assert.equal(kept[1].left, seen[1].left);
+
+  await run('clear-votes', { confirm: 'CLEAR' });
+  assert.deepEqual((await timers()).map((t) => [t.status, t.duration, t.left]), [['ready', 1, 1000], ['ready', 2700, 2700000], ['ready', 600, 600000]]);
+  await run('start-over', { confirm: 'START OVER' });
+  assert.deepEqual((await timers()).map((t) => t.duration), [1200, 2700, 1800]);
 });
 
 test('other sites cannot send requests here', async () => {

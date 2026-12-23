@@ -4,10 +4,10 @@ The scoring site for Clarivate Chef, Season 3. Terms are defined in [CONTEXT.md]
 
 | Page | Who | What |
 |---|---|---|
-| `/` | Viewers | Live scoreboard, with colors only, and the reveal |
+| `/` | Viewers | Course timers, the live scoreboard with colors only, and the reveal |
 | `/screen` | Projector | Same, but a course's scores stay hidden until its voting closes |
 | `/judge` | Judges | Voting, by scanning a judge card |
-| `/admin` | Admin | Teams, judges, running the show, reset |
+| `/admin` | Admin | Timers, teams, judges, running the show, reset |
 
 ## Put it online (once, about 10 minutes)
 
@@ -22,8 +22,9 @@ Every later push to `main` goes live automatically. Don't push during the event.
 ## Before the event
 
 1. In `/admin`, set the number of teams, then fill in each team's name and dishes. Colors are assigned at random, and you can change them. Set the number of judges and print their cards. Both numbers are final: only **Start over** lets you set them again.
-2. Rehearse with the real cards and phones. Use a private window to try being a judge on the admin's computer.
-3. Press **Clear votes**. Teams, dishes and cards stay.
+2. Check the timers: 20 minutes for the appetizer, 45 for the main course and 30 for dessert. Press a time to change it.
+3. Rehearse with the real cards and phones. Use a private window to try being a judge on the admin's computer.
+4. Press **Clear votes**. Teams, dishes and cards stay, and the timers go back to ready at the lengths you set.
 
 A card's code disappears from the admin page once it is used, so print the cards before rehearsing and keep the paper.
 
@@ -31,8 +32,9 @@ A card's code disappears from the admin page once it is used, so print the cards
 
 1. Shuffle the cards and let each judge draw one.
 2. Open `/screen` on the projector.
-3. For each course: **Open voting**, wait for the votes, **Close voting**.
-4. Optionally **Freeze** before dessert, then reveal the top three: each click shows the next place, from third to the winner.
+3. When cooking starts, press **Start** on that course's timer, or **Start all ready**. You can pause a timer, change its time or add a minute while it runs. Every screen shows the timer that ends next in the big spot.
+4. For each course: **Open voting**, wait for the votes, **Close voting**. Timers don't open or close voting, so do that yourself.
+5. Optionally **Freeze** before dessert, then reveal the top three: each click shows the next place, from third to the winner.
 
 ## What blind and anonymous mean here
 

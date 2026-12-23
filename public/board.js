@@ -1,5 +1,7 @@
 import { app, cloche, dome, esc, fix, live, logo, plate, PAINT } from './common.js';
+import { buildPass } from './pass.js';
 import { qrcode } from './qrcode.mjs';
+import { syncClock } from './timers.js';
 
 const big = document.body.classList.contains('big');
 const flame = (n, h, fill) => {
@@ -33,12 +35,17 @@ function headline(s) {
   return [`Next up: ${next.name.toLowerCase()}`, 'Here is how things stand so far.'];
 }
 
+// The timers count down here, apart from the scoreboard, which only changes when the server sends something.
+let timers, drawTimers;
+setInterval(() => drawTimers?.(timers), 100);
+
 function build() {
-  app.innerHTML = `<header class="top"><div><h1 id="head"></h1><p id="sub"></p></div>${big ? joinCard() : ''}${logo}</header>
+  app.innerHTML = `<div class="show"><section class="pass" id="pass" aria-label="Timers"></section><section class="scores" aria-label="Scoreboard"><header class="top"><div><h1 id="head"></h1><p id="sub"></p></div>${big ? joinCard() : ''}${logo}</header>
     <div class="stage"><svg class="beam" viewBox="0 0 1200 600" preserveAspectRatio="none" aria-hidden="true"><path d="M180-10L20 600h420zM600-10L380 600h440zM1020-10L760 600h420z" fill="#ffb27c18"/></svg>
     <div class="cols" id="cols"></div><p class="hint" id="hint" hidden>The teams will take their places here.</p>
-    <svg class="fire" viewBox="0 0 1200 110" preserveAspectRatio="none" aria-hidden="true"><g>${flame(13, 95, '#e2401c')}</g><g>${flame(19, 62, '#ff9a3c')}</g></svg></div>
+    <svg class="fire" viewBox="0 0 1200 110" preserveAspectRatio="none" aria-hidden="true"><g>${flame(13, 95, '#e2401c')}</g><g>${flame(19, 62, '#ff9a3c')}</g></svg></div></section></div>
     ${big ? '' : '<div class="courses" id="courses"></div>'}`;
+  drawTimers = buildPass(document.getElementById('pass'));
 }
 
 const LABEL = { pending: 'Coming up', open: 'Voting now', closed: 'Closed' };
@@ -124,9 +131,15 @@ function reveal(r) {
 
 live(big ? 'big' : 'public', {
   onState(s) {
-    if (s.result) return reveal(s.result);
+    if (s.result) {
+      drawTimers = null;
+      return reveal(s.result);
+    }
     staged = null;
+    syncClock(s.now);
+    timers = s.timers;
     scoreboard(s);
+    drawTimers(timers);
   },
   onDenied: () => location.replace('/judge'),
 });
